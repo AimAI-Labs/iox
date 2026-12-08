@@ -25,12 +25,21 @@ struct Extracted {
 /// 抓取网页 Open Graph / description 元数据，用于链接悬浮卡与详情栏。
 #[tauri::command]
 pub async fn fetch_link_metadata(url: String) -> Result<LinkMetadata, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|_| "无效链接".to_string())?;
+    let parsed = reqwest::Url::parse(&url)
+        .map_err(|_| crate::config::ui_text("无效链接", "Invalid link").to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("仅支持 http/https 链接".into());
+        return Err(crate::config::ui_text(
+            "仅支持 http/https 链接",
+            "Only http/https links are supported",
+        )
+        .into());
     }
     if is_private_host(&parsed) {
-        return Err("不支持访问本地或内网地址".into());
+        return Err(crate::config::ui_text(
+            "不支持访问本地或内网地址",
+            "Local or internal network addresses are not allowed",
+        )
+        .into());
     }
 
     let client = reqwest::Client::builder()
@@ -41,7 +50,13 @@ pub async fn fetch_link_metadata(url: String) -> Result<LinkMetadata, String> {
              (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
         )
         .build()
-        .map_err(|err| format!("初始化请求失败: {err}"))?;
+        .map_err(|err| {
+            format!(
+                "{}: {}",
+                crate::config::ui_text("初始化请求失败", "Failed to initialize the request"),
+                err
+            )
+        })?;
 
     let response = client
         .get(parsed.clone())
@@ -51,7 +66,13 @@ pub async fn fetch_link_metadata(url: String) -> Result<LinkMetadata, String> {
         )
         .send()
         .await
-        .map_err(|err| format!("请求失败: {err}"))?;
+        .map_err(|err| {
+            format!(
+                "{}: {}",
+                crate::config::ui_text("请求失败", "Request failed"),
+                err
+            )
+        })?;
 
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status().as_u16()));
@@ -67,13 +88,16 @@ pub async fn fetch_link_metadata(url: String) -> Result<LinkMetadata, String> {
         && !content_type.contains("text/html")
         && !content_type.contains("application/xhtml")
     {
-        return Err("该链接不是网页".into());
+        return Err(crate::config::ui_text("该链接不是网页", "This link is not a web page").into());
     }
 
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|err| format!("读取内容失败: {err}"))?;
+    let bytes = response.bytes().await.map_err(|err| {
+        format!(
+            "{}: {}",
+            crate::config::ui_text("读取内容失败", "Failed to read the content"),
+            err
+        )
+    })?;
     let limited = if bytes.len() > 512 * 1024 {
         &bytes[..512 * 1024]
     } else {
@@ -197,10 +221,8 @@ fn extract_metadata(html: &str) -> Extracted {
         if let Some(start) = lower.find("<title") {
             if let Some(end) = find_tag_end(html, start + 6) {
                 if let Some(close) = lower[end + 1..].find("</title>") {
-                    extracted.title = clean_text(
-                        decode_entities(&html[end + 1..end + 1 + close]),
-                        200,
-                    );
+                    extracted.title =
+                        clean_text(decode_entities(&html[end + 1..end + 1 + close]), 200);
                 }
             }
         }
@@ -218,9 +240,7 @@ fn extract_metadata(html: &str) -> Extracted {
             break;
         };
         let attrs = parse_attrs(&html[start + 5..end]);
-        let rel = attr(&attrs, "rel")
-            .unwrap_or_default()
-            .to_ascii_lowercase();
+        let rel = attr(&attrs, "rel").unwrap_or_default().to_ascii_lowercase();
         let is_icon = rel
             .split_whitespace()
             .any(|part| part == "icon" || part == "shortcut" || part == "apple-touch-icon");
@@ -438,10 +458,7 @@ mod tests {
             Some("crates.io: Rust Package Registry")
         );
         assert_eq!(meta.description.as_deref(), Some("Rust & crates"));
-        assert_eq!(
-            meta.published_at.as_deref(),
-            Some("2025-01-25T10:00:00Z")
-        );
+        assert_eq!(meta.published_at.as_deref(), Some("2025-01-25T10:00:00Z"));
         assert_eq!(meta.favicon.as_deref(), Some("/favicon.ico"));
     }
 

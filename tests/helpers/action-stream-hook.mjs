@@ -62,6 +62,7 @@ export function mountActionStream(overrides = {}, transport = {}) {
     '@/types/config': config,
     '@/conversation/transcript': conversationTranscript,
     '@/lib/formatQuote': { formatQuoteText: (text) => text },
+    '@/hooks/useTranslation': { useTranslation: () => ({ t: (key) => key, resolvedLanguage: 'en' }) },
   };
   const exports = {};
   vm.runInNewContext(js, { exports, console,

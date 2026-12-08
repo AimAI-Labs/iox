@@ -17,7 +17,7 @@ impl VendorAdapter for GenericAdapter {
     }
 
     fn name(&self) -> &'static str {
-        "通用适配器"
+        "Generic adapter"
     }
 
     fn matches(&self, _action_id: &str, _url: &str) -> bool {

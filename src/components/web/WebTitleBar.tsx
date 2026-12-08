@@ -77,7 +77,8 @@ const SingleWebTitleBar: React.FC<WebTitleBarProps> = ({
 }) => {
   const urlParams = new URLSearchParams(window.location.search);
   const windowLabel = propLabel || urlParams.get('label') || 'web_win';
-  const displayTitle = propTitle || urlParams.get('title') || 'Web 官网浮窗';
+  const { t } = useTranslation();
+  const displayTitle = propTitle || urlParams.get('title') || t('settings.web.menu.defaultTitle');
   const targetUrl = propUrl || urlParams.get('url') || '';
   const action = actionForWebWindow(actions, windowLabel);
   const borderColor = getIconThemeColor(action?.icon);
@@ -173,7 +174,7 @@ const SingleWebTitleBar: React.FC<WebTitleBarProps> = ({
           onMaximize={handleMaximize}
           tools={
             <div className="flex items-center gap-1">
-              <button type="button" title="网页会话 / Web conversations"
+              <button type="button" title={t('settings.sidebar.webSessions')}
                 className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10"
                 onMouseDown={e => e.stopPropagation()}
                 onClick={() => invoke('show_main_window', { targetTab: 'web_sessions' }).catch(console.error)}>
@@ -184,7 +185,7 @@ const SingleWebTitleBar: React.FC<WebTitleBarProps> = ({
                 onClick={handleReload}
                 onMouseDown={(e) => e.stopPropagation()}
                 className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                title="刷新页面"
+                title={t('settings.web.menu.reload')}
               >
                 <RotateCw size={12} className={isRefreshing ? "animate-spin text-blue-500" : ""} />
               </button>
@@ -195,7 +196,7 @@ const SingleWebTitleBar: React.FC<WebTitleBarProps> = ({
                   onClick={handleOpenExternal}
                   onMouseDown={(e) => e.stopPropagation()}
                   className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                  title="在默认浏览器中打开"
+                  title={t('settings.web.menu.openExternal')}
                 >
                   <ExternalLink size={12} />
                 </button>
@@ -206,7 +207,7 @@ const SingleWebTitleBar: React.FC<WebTitleBarProps> = ({
                 onClick={handleOpenSettings}
                 onMouseDown={(e) => e.stopPropagation()}
                 className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                title="打开 Web 浮窗设置"
+                title={t('settings.web.menu.settings')}
               >
                 <Settings size={12} />
               </button>

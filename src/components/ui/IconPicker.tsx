@@ -6,7 +6,9 @@ import {
   DynamicIcon,
   POPULAR_AI_ICONS,
   COMMON_FUNCTION_ICONS,
+  type IconItemMeta,
 } from "@/components/Icons";
+import { useTranslation } from "@/hooks/useTranslation";
 
 export interface IconPickerProps {
   value: string;
@@ -25,6 +27,10 @@ export const IconPicker: React.FC<IconPickerProps> = ({
   className,
   disabled = false,
 }) => {
+  const { t, resolvedLanguage } = useTranslation();
+  const isZh = resolvedLanguage === 'zh';
+  // 中文界面优先显示原生品牌名，缺省回退到英文 label
+  const itemLabel = (item: IconItemMeta) => (isZh ? item.labelZh ?? item.label : item.label);
   const [isOpen, setIsOpen] = useState(false);
   const [customInput, setCustomInput] = useState("");
   const [showCustomInput, setShowCustomInput] = useState(false);
@@ -181,7 +187,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({
             <div className="w-4 h-4 flex items-center justify-center text-primary">
               <DynamicIcon name={value} size={15} />
             </div>
-            <span className="truncate max-w-[100px]">{value || "选择图标"}</span>
+            <span className="truncate max-w-[100px]">{value || t('ui.iconPicker.selectIcon')}</span>
             <ChevronDown size={12} className="text-muted-foreground ml-auto" />
           </button>
         )}
@@ -216,7 +222,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({
               {/* 分组 1: AI 品牌精选 */}
               <div>
                 <div className="flex items-center justify-between px-1 mb-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                  <span>🤖 AI 官方品牌图标</span>
+                  <span>🤖 {t('ui.iconPicker.brandIcons')}</span>
                   <span className="font-mono text-[9px] opacity-70">
                     {POPULAR_AI_ICONS.length}
                   </span>
@@ -230,7 +236,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({
                         key={item.name}
                         type="button"
                         onClick={() => handleSelectIcon(item.name)}
-                        title={item.label}
+                        title={itemLabel(item)}
                         className={cn(
                           "group relative flex items-center justify-center h-8.5 rounded-lg border transition-all duration-150 cursor-pointer",
                           isSelected
@@ -253,7 +259,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({
               {/* 分组 2: 通用功能精选 */}
               <div>
                 <div className="flex items-center justify-between px-1 mb-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                  <span>⚡ 常用功能图标</span>
+                  <span>⚡ {t('ui.iconPicker.commonIcons')}</span>
                   <span className="font-mono text-[9px] opacity-70">
                     {COMMON_FUNCTION_ICONS.length}
                   </span>
@@ -267,7 +273,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({
                         key={item.name}
                         type="button"
                         onClick={() => handleSelectIcon(item.name)}
-                        title={item.label}
+                        title={itemLabel(item)}
                         className={cn(
                           "group relative flex items-center justify-center h-8.5 rounded-lg border transition-all duration-150 cursor-pointer",
                           isSelected
@@ -292,11 +298,11 @@ export const IconPicker: React.FC<IconPickerProps> = ({
             <div className="p-2 border-t border-border/40 bg-muted/30 shrink-0 space-y-1.5">
               <div className="flex items-center justify-between text-[11px]">
                 <div className="flex items-center gap-1.5 text-muted-foreground">
-                  <span>当前:</span>
+                  <span>{t('ui.iconPicker.current')}</span>
                   <div className="flex items-center gap-1 font-medium text-foreground bg-background/80 px-1.5 py-0.5 rounded border border-border/50">
                     <DynamicIcon name={value} size={12} />
                     <span className="font-mono text-[10px] truncate max-w-[100px]">
-                      {value || "未设置"}
+                      {value || t('ui.iconPicker.notSet')}
                     </span>
                   </div>
                 </div>
@@ -307,7 +313,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({
                   className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <SlidersHorizontal size={10} />
-                  <span>{showCustomInput ? "收起自定义" : "高级输入"}</span>
+                  <span>{showCustomInput ? t('ui.iconPicker.hideCustom') : t('ui.iconPicker.advancedInput')}</span>
                 </button>
               </div>
 
@@ -322,7 +328,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({
                       type="text"
                       value={customInput}
                       onChange={(e) => setCustomInput(e.target.value)}
-                      placeholder="输入 Lucide 图标名称 (如 Sparkles, Zap)..."
+                      placeholder={t('ui.iconPicker.customPlaceholder')}
                       className="w-full h-7 pl-2 pr-7 text-[11px] font-mono bg-background border border-border/70 rounded-md focus:outline-none focus:border-primary"
                     />
                     <div className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none">
@@ -334,7 +340,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({
                     disabled={!customInput.trim()}
                     className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground text-[11px] font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors cursor-pointer"
                   >
-                    应用
+                    {t('ui.iconPicker.apply')}
                   </button>
                 </form>
               )}

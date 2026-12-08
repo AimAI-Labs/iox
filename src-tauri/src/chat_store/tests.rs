@@ -187,7 +187,7 @@ fn limit_is_applied_on_save_and_rejects_evicted_canonical() {
         .collect();
     g.seed_rows(&future);
     let error = g.store().save(sample("evicted", "new", 1, 1)).unwrap_err();
-    assert!(error.contains("上限"), "{error}");
+    assert!(error.contains("limit"), "{error}");
     let remaining = g.store().all().unwrap();
     assert_eq!(remaining.len(), 200);
     assert!(!remaining.iter().any(|s| s.id == "evicted"));

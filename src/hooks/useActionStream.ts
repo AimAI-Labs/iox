@@ -10,6 +10,7 @@ import { formatQuoteText } from '@/lib/formatQuote';
 import { getThinkingRequestOptions, type ThinkingMode } from '@/lib/reasoning';
 import { createActionStreamClient, type ActionStreamClient } from '@/lib/actionStreamClient';
 import { isProviderSelectable, resolveProviderModel } from '@/lib/provider';
+import { useTranslation } from '@/hooks/useTranslation';
 
 interface UseActionStreamProps {
   config: AppConfig | null;
@@ -23,6 +24,7 @@ interface UseActionStreamProps {
 
 export function useActionStream({ config, workspace, selectionText, isPinned, onShowCard,
   updateWindowSize, executeGracefulHide }: UseActionStreamProps) {
+  const { t, resolvedLanguage } = useTranslation();
   const clientRef = useRef<ActionStreamClient | null>(null);
   const getStreamClient = useCallback(() => {
     if (!clientRef.current) clientRef.current = createActionStreamClient({
@@ -61,7 +63,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
   // 动作绑定的服务商即使已停用也照常执行；停用只影响选择器可见性。
   const defaultModel = (action: ActionConfig) =>
     resolveProviderModel(config?.providers.find((p) => p.id === action.providerId));
-  const reportMissingModel = () => workspace.reportError('⚠️ 当前未配置可用模型，请在下方切换服务商或前往设置添加模型。');
+  const reportMissingModel = () => workspace.reportError(`⚠️ ${t('card.noModelAvailable')}`);
 
   async function triggerWeb(action: ActionConfig, text: string, autoSubmitOverride?: boolean) {
     try {
@@ -96,7 +98,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     if (!model.trim()) {
       void clientRef.current?.detach(clientRef.current.activeActionId === action.id);
       const failed = workspace.startInitial(action, model, selectionText, thinkingMode);
-      workspace.finish(failed.generationId, { error: '⚠️ 当前未配置可用模型，请在下方切换服务商或前往设置添加模型。' });
+      workspace.finish(failed.generationId, { error: `⚠️ ${t('card.noModelAvailable')}` });
       onShowCard();
       await updateWindowSize('card', true); return;
     }
@@ -170,7 +172,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
   const handleCloseRightTabs = (id: string) => navigate(() => workspace.closeRight(id));
   const handleExportMarkdown = async () => {
     const active = workspace.getSnapshot().active;
-    if (active) await copyText(exportMarkdown(active));
+    if (active) await copyText(exportMarkdown(active, resolvedLanguage));
   };
   const handleCancel = async () => { await clientRef.current?.cancel(); };
 

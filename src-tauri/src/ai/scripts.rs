@@ -6,7 +6,12 @@ pub const WEB_TOAST_SCRIPT: &str = include_str!("web_toast.js");
 
 pub fn build_attachment_origin_notice(theme: &str) -> String {
     let theme = serde_json::to_string(theme).unwrap();
-    format!("(()=>{{if(window.top!==window)return;{}\nconst notice=createIoxToast({{theme:{theme}}});notice.update({{type:'error',title:'附件已停止',description:'页面来源已改变或需要登录。请登录并返回官网后重新选择文件。'}});}})();", WEB_TOAST_SCRIPT)
+    let title = crate::config::ui_text("附件已停止", "Attachments stopped");
+    let description = crate::config::ui_text(
+        "页面来源已改变或需要登录。请登录并返回官网后重新选择文件。",
+        "The page origin changed or requires sign-in. Sign in, return to the site, and select files again.",
+    );
+    format!("(()=>{{if(window.top!==window)return;{}\nconst notice=createIoxToast({{theme:{theme}}});notice.update({{type:'error',title:'{title}',description:'{description}'}});}})();", WEB_TOAST_SCRIPT)
 }
 
 /// 页面缩放持久化脚本：在页面加载时自动应用 localStorage 中保存的缩放比例，并监听 Ctrl+滚轮与快捷键缩放
@@ -58,6 +63,8 @@ pub fn build_dom_injection_script(
 /// 构建页面初始化背景与加载状态占位脚本，防止外部网页加载期间透明穿透或白屏割裂
 pub fn build_initial_placeholder_script(theme: &str) -> String {
     let theme_json = serde_json::to_string(theme).unwrap_or_else(|_| "\"system\"".to_string());
+    let loading_text =
+        crate::config::ui_text("正在连接 AI 官网...", "Connecting to the AI site...");
     format!(
         r#"(function() {{
     try {{
@@ -113,7 +120,7 @@ pub fn build_initial_placeholder_script(theme: &str) -> String {
         layer.id = '__iox_loading_layer';
         layer.innerHTML = `
             <div id="__iox_loading_spinner"></div>
-            <div style="font-weight: 500; opacity: 0.85;">正在连接 AI 官网...</div>
+            <div style="font-weight: 500; opacity: 0.85;">{loading_text}</div>
         `;
         (document.body || document.documentElement).appendChild(layer);
 

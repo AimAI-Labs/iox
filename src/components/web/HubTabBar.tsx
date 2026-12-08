@@ -21,9 +21,11 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTitleBarDrag } from '@/hooks/useTitleBarDrag';
+import { useTranslation } from '@/hooks/useTranslation';
 import { WebWindowIcon } from './WebWindowIcon';
 
 export const HubTabBar: React.FC = () => {
+  const { t } = useTranslation();
   const uiTheme = useUiTheme();
   const [hubState, setHubState] = useState<WebHubState>({
     tabs: [],
@@ -326,7 +328,7 @@ export const HubTabBar: React.FC = () => {
                     ? 'bg-background/90 text-foreground shadow-sm border-black/10 dark:border-white/15 ring-1 ring-blue-500/30'
                     : 'text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5 border-transparent'
                 )}
-                title={`${tab.name} (右键查看更多操作)`}
+                title={t('settings.web.menu.tabHint', { name: tab.name })}
               >
                 <div
                   className={cn(
@@ -346,7 +348,7 @@ export const HubTabBar: React.FC = () => {
                   onClick={(e) => handleCloseTab(e, tab.actionId)}
                   onMouseDown={(e) => e.stopPropagation()}
                   className="w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground hover:bg-black/10 dark:hover:bg-white/15 transition-colors ml-0.5"
-                  title={`关闭 ${tab.name}`}
+                  title={t('settings.web.menu.closeTab', { name: tab.name })}
                 >
                   <X size={10} strokeWidth={2.5} />
                 </button>
@@ -359,7 +361,7 @@ export const HubTabBar: React.FC = () => {
             {isPlusMenuOpen ? (
               <div className="flex items-center gap-1 bg-black/5 dark:bg-white/10 rounded-lg p-0.5 border border-black/10 dark:border-white/15 animate-in fade-in zoom-in-95 duration-150 shrink-0">
                 <span className="text-[10px] text-muted-foreground px-1.5 font-medium select-none">
-                  开启:
+                  {t('settings.web.menu.openLabel')}
                 </span>
                 {availableWebActions.length > 0 ? (
                   availableWebActions.map((act) => (
@@ -368,7 +370,7 @@ export const HubTabBar: React.FC = () => {
                       type="button"
                       onClick={() => handleOpenNewTab(act.id)}
                       className="flex items-center gap-1 px-2 h-[22px] rounded-md text-xs text-foreground bg-background/90 hover:bg-blue-500/15 hover:text-blue-500 border border-black/5 dark:border-white/10 transition-all cursor-pointer shadow-xs"
-                      title={`打开 ${act.name}`}
+                      title={t('settings.web.menu.openAction', { name: act.name })}
                     >
                       <DynamicIcon name={act.icon} size={11} />
                       <span className="text-[11px] font-medium leading-none">{act.name}</span>
@@ -379,17 +381,17 @@ export const HubTabBar: React.FC = () => {
                     type="button"
               onClick={handleOpenSettings}
                     className="flex items-center gap-1 px-2 h-[22px] rounded-md text-[11px] text-blue-500 hover:bg-blue-500/15 transition-all cursor-pointer"
-                    title="前往动作设置"
+                    title={t('settings.web.menu.goActionSettings')}
                   >
                     <Settings size={11} />
-                    <span>去配置更多动作</span>
+                    <span>{t('settings.web.menu.configureMore')}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setIsPlusMenuOpen(false)}
                   className="w-5 h-5 rounded-md text-muted-foreground hover:text-foreground inline-flex items-center justify-center transition-colors cursor-pointer"
-                  title="收起"
+                  title={t('settings.web.menu.collapse')}
                 >
                   <X size={11} />
                 </button>
@@ -403,7 +405,7 @@ export const HubTabBar: React.FC = () => {
                 }}
                 onMouseDown={(e) => e.stopPropagation()}
                 className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                title={availableWebActions.length > 0 ? "打开其他 AI 官网" : "管理 Web 动作"}
+                title={availableWebActions.length > 0 ? t('settings.web.menu.openOtherSite') : t('settings.web.menu.manageWebActions')}
               >
                 <Plus size={13} />
               </button>
@@ -418,7 +420,7 @@ export const HubTabBar: React.FC = () => {
             onClick={handleReload}
             onMouseDown={(e) => e.stopPropagation()}
             className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-            title="刷新当前页面"
+            title={t('settings.web.menu.reloadCurrent')}
           >
             <RotateCw size={12} className={isRefreshing ? 'animate-spin text-blue-500' : ''} />
           </button>
@@ -429,7 +431,7 @@ export const HubTabBar: React.FC = () => {
               onClick={handleOpenExternal}
               onMouseDown={(e) => e.stopPropagation()}
               className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              title="在默认浏览器中打开"
+              title={t('settings.web.menu.openExternal')}
             >
               <ExternalLink size={12} />
             </button>
@@ -440,11 +442,11 @@ export const HubTabBar: React.FC = () => {
             onClick={handleOpenSettings}
             onMouseDown={(e) => e.stopPropagation()}
             className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-            title="打开 Web 浮窗设置"
+            title={t('settings.web.menu.settings')}
           >
             <Settings size={12} />
           </button>
-          <button type="button" title="网页会话 / Web conversations"
+          <button type="button" title={t('settings.sidebar.webSessions')}
             className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10"
             onMouseDown={e => e.stopPropagation()}
             onClick={() => invoke('show_main_window', { targetTab: 'web_sessions' }).catch(console.error)}>
@@ -480,7 +482,7 @@ export const HubTabBar: React.FC = () => {
             className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer text-left"
           >
             <Trash2 size={12} className="text-zinc-400 shrink-0" />
-            <span>关闭当前标签</span>
+            <span>{t('settings.web.menu.closeCurrent')}</span>
           </button>
 
           {/* 2. 关闭其他 */}
@@ -499,7 +501,7 @@ export const HubTabBar: React.FC = () => {
             )}
           >
             <Sparkles size={12} className="text-zinc-400 shrink-0" />
-            <span>关闭其他标签</span>
+            <span>{t('settings.web.menu.closeOthers')}</span>
           </button>
 
           <div className="my-0.5 h-px bg-zinc-200/60 dark:bg-white/5" />
@@ -520,7 +522,7 @@ export const HubTabBar: React.FC = () => {
             )}
           >
             <PanelLeftClose size={12} className="text-zinc-400 shrink-0" />
-            <span>关闭左侧标签</span>
+            <span>{t('settings.web.menu.closeLeft')}</span>
           </button>
 
           {/* 4. 关闭右侧 */}
@@ -539,7 +541,7 @@ export const HubTabBar: React.FC = () => {
             )}
           >
             <PanelRightClose size={12} className="text-zinc-400 shrink-0" />
-            <span>关闭右侧标签</span>
+            <span>{t('settings.web.menu.closeRight')}</span>
           </button>
         </div>
       )}
