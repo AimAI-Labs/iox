@@ -33,6 +33,46 @@ test('immutable A/B tabs retain complete identities and stop streams when switch
   w.select(b); assert.deepEqual(w.getSnapshot().active, savedB);
   assert.equal(first.active.turns[0].answer, '');
 });
+// 独立弹泡路径：钉住卡片可见时的划词必须追加新标签，而不是清空既有标签。
+test('bubble actions append a new active tab without disturbing existing tabs or streams', () => {
+  const h = setup(), { w } = h;
+  const running = w.startInitial(action, 'm1', 'first selection', 'quick');
+  const pinnedId = w.getSnapshot().activeId;
+  const revisionBefore = w.getSnapshot().navigationRevision;
+
+  const appended = w.startInitialAsNewTab(action, 'm1', 'second selection', 'quick');
+  const snapshot = w.getSnapshot();
+  assert.equal(snapshot.tabs.length, 2);
+  assert.equal(snapshot.activeId, snapshot.tabs[1].id);
+  assert.notEqual(snapshot.activeId, pinnedId);
+  assert.ok(snapshot.tabs[0].generation, 'the pinned tab keeps its running generation');
+  assert.equal(snapshot.navigationRevision, revisionBefore + 1);
+  assert.equal(snapshot.active.turns[0].prompt, 'second selection');
+  assert.equal(snapshot.active.selectedText, 'second selection');
+
+  // 两个标签各自独立接收 token；旧标签的流不被新标签覆盖。
+  w.append(running.generationId, 'first answer');
+  w.append(appended.generationId, 'second answer');
+  assert.equal(w.getSnapshot().tabs[0].turns[0].answer, 'first answer');
+  assert.equal(w.getSnapshot().tabs[1].turns[0].answer, 'second answer');
+
+  w.select(pinnedId);
+  assert.equal(w.getSnapshot().tabs[1].generation, null, '切换标签会停掉新标签的生成');
+  assert.equal(w.getSnapshot().tabs[0].turns[0].answer, 'first answer');
+});
+
+test('bubble quote and no-text actions open an empty tab without wiping the pinned tab', () => {
+  const h = setup(), { w } = h;
+  w.startInitial(action, 'm1', 'pinned selection', 'quick');
+  const pinnedId = w.getSnapshot().activeId;
+  w.openEmptyAsNewTab(action, 'm1', '> quoted');
+  assert.equal(w.getSnapshot().tabs.length, 2);
+  assert.equal(w.getSnapshot().activeId, w.getSnapshot().tabs[1].id);
+  assert.equal(w.getSnapshot().active.initialInput, '> quoted');
+  assert.equal(w.getSnapshot().tabs[0].id, pinnedId);
+  assert.ok(w.getSnapshot().tabs[0].generation, '钉住标签的流式生成不受影响');
+});
+
 test('edit truncates only later turns and keeps earlier metadata; invalid operations are stable', () => {
   const h = setup(), { w } = h;
   w.startInitial(action, 'm1', 'selected'); h.time(2200); answer(w);

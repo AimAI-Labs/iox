@@ -135,6 +135,44 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     await updateWindowSize('card', true);
   };
 
+  // 独立弹泡（钉住卡片可见时的划词弹泡）转发来的动作：卡片保持原样，动作在卡片里开新标签。
+  // 刻意不 stop()/detach()：其他标签的流式生成不受打扰；同动作的替换由 AiManager 身份规则处理。
+  const handleBubbleAction = async (
+    actionId: string, text: string, mode: 'click' | 'quote' | 'noText',
+  ) => {
+    const action = config?.actions.find((a) => a.id === actionId);
+    if (!action) return;
+    const thinkingMode = workspace.getSnapshot().active?.thinkingMode ?? 'quick';
+    if (action.actionType === 'copy') { await copyText(text); return; }
+    if (mode === 'quote') {
+      const quote = formatQuoteText(text);
+      if (action.actionType === 'web') {
+        if (action.copyToClipboard && quote) await copyText(quote);
+        await triggerWeb(action, quote, false); return;
+      }
+      workspace.openEmptyAsNewTab(action, defaultModel(action), quote, thinkingMode);
+      onShowCard(); return;
+    }
+    if (mode === 'noText') {
+      if (action.actionType === 'web') { await triggerWeb(action, ''); return; }
+      workspace.openEmptyAsNewTab(action, defaultModel(action), '', thinkingMode);
+      onShowCard(); return;
+    }
+    if (action.actionType === 'web') {
+      if (action.copyToClipboard && text) await copyText(text);
+      await triggerWeb(action, text); return;
+    }
+    const model = defaultModel(action);
+    if (!model.trim()) {
+      const failed = workspace.startInitialAsNewTab(action, model, text, thinkingMode);
+      workspace.finish(failed.generationId, { error: `⚠️ ${t('card.noModelAvailable')}` });
+      onShowCard(); return;
+    }
+    const plan = workspace.startInitialAsNewTab(action, model, text, thinkingMode);
+    onShowCard();
+    await send(plan);
+  };
+
   const hasModel = () => {
     if (workspace.getSnapshot().active?.selectedModel.trim()) return true;
     reportMissingModel(); return false;
@@ -177,7 +215,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
   const handleCancel = async () => { await clientRef.current?.cancel(); };
 
   return { handleTriggerAction, handleTriggerActionWithoutText, handleTriggerQuoteAction,
-    handleSendFollowUp, handleEditMessage, handleRegenerateCurrentTurn,
+    handleBubbleAction, handleSendFollowUp, handleEditMessage, handleRegenerateCurrentTurn,
     handleProviderChange, handleModelChange, handleThinkingModeChange, handleNewChat,
     handleSelectTab, handleCloseTab, handleCloseOtherTabs, handleCloseLeftTabs, handleCloseRightTabs,
     handleExportMarkdown, handleCancel, handleDetachStream };

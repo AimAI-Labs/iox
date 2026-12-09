@@ -120,8 +120,18 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
       stop(); const c = empty(action, model, '', thinkingMode); publish([c], c.id);
       return start(c, 'selection', selectedText, [], 0, false);
     },
+    /** 弹泡路径：不动既有标签（含正在流式的内容），追加并激活新标签。 */
+    startInitialAsNewTab(action: ActionConfig, model: string, selectedText: string, thinkingMode: ThinkingMode = 'quick') {
+      const next = empty(action, model, '', thinkingMode);
+      publish([...snapshot.tabs, next], next.id);
+      return start(next, 'selection', selectedText, [], 0, false);
+    },
     openEmpty(action: ActionConfig, model: string, initialInput = '', thinkingMode: ThinkingMode = 'quick') {
       stop(); const c = empty(action, model, initialInput, thinkingMode); publish([c], c.id);
+    },
+    openEmptyAsNewTab(action: ActionConfig, model: string, initialInput = '', thinkingMode: ThinkingMode = 'quick') {
+      const next = empty(action, model, initialInput, thinkingMode);
+      publish([...snapshot.tabs, next], next.id);
     },
     newTab() {
       const c = snapshot.active; if (!c) return;

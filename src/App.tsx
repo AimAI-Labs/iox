@@ -6,6 +6,7 @@ import { I18nProvider } from '@/hooks/useTranslation';
 import { ThemeProvider } from '@/themes/ThemeProvider';
 import { FloatingBall } from '@/components/overlay';
 import { OverlaySurface } from '@/components/overlay/OverlaySurface';
+import { BubblePopup } from '@/components/overlay/BubblePopup';
 import { Toaster } from 'sonner';
 import './App.css';
 
@@ -40,7 +41,7 @@ export function App() {
   );
 
   if (loading || !config) {
-    if (windowLabel === 'overlay' || windowLabel === 'floating_ball') {
+    if (windowLabel === 'overlay' || windowLabel === 'floating_ball' || windowLabel === 'bubble') {
       return null;
     }
     return (
@@ -80,6 +81,15 @@ export function App() {
     return withTheme(
       <I18nProvider languageSetting={config.general.language}>
         <FloatingBall config={config} />
+      </I18nProvider>
+    );
+  }
+
+  // 2.5 独立划词弹泡窗口：钉住卡片可见时的划词弹泡，只展示胶囊条并把动作转发给 overlay
+  if (windowLabel === 'bubble') {
+    return withTheme(
+      <I18nProvider languageSetting={config.general.language}>
+        <BubblePopup config={config} />
       </I18nProvider>
     );
   }

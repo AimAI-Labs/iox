@@ -28,6 +28,22 @@
         "dragDropEnabled": true
       },
       {
+        "label": "bubble",
+        "title": "IOX Bubble Popup",
+        "width": 320,
+        "height": 46,
+        "minWidth": 160,
+        "minHeight": 46,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "shadow": false,
+        "dragDropEnabled": false
+      },
+      {
         "label": "main",
         "title": "IOX",
         "width": 900,
