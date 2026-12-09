@@ -18,10 +18,26 @@ function readConfig(raw: unknown): { config: AppConfig; error: string | null } {
   return { config: raw as AppConfig, error: parsed.error.message };
 }
 
+/**
+ * 首屏卡死兜底：WebView2 偶尔不建立消息通道，`get_config` 永不返回，
+ * 界面停在加载占位上（手动 F5 可恢复）。超过该时长仍未拿到配置就重载一次 webview；
+ * 每个窗口会话最多两次，避免重载循环。
+ */
+const BOOT_RELOAD_MS = 1200;
+const BOOT_RELOAD_LIMIT = 2;
+const BOOT_RELOAD_KEY = 'iox_config_boot_reloads';
+
+/** sessionStorage 不可用时宁可不重载：没有计数就无法保证「最多几次」。 */
+function bootReloadAttempts(): number | null {
+  try { return Number(sessionStorage.getItem(BOOT_RELOAD_KEY) ?? '0'); }
+  catch { return null; }
+}
+
 export function useConfig() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [bootStuck, setBootStuck] = useState<boolean>(false);
   const readVersion = useRef(0);
 
   const fetchConfig = useCallback(async () => {
@@ -85,10 +101,28 @@ export function useConfig() {
     };
   }, [fetchConfig]);
 
+  // 首屏看门狗：配置迟迟读不到就重载 webview（等价于手动 F5）。
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!loadingRef.current) return;
+      const attempts = bootReloadAttempts();
+      if (attempts === null || attempts >= BOOT_RELOAD_LIMIT) {
+        setBootStuck(true);
+        return;
+      }
+      try { sessionStorage.setItem(BOOT_RELOAD_KEY, String(attempts + 1)); } catch {}
+      try { window.location.reload(); } catch { setBootStuck(true); }
+    }, BOOT_RELOAD_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
   return {
     config,
     loading,
     error,
+    bootStuck,
     refreshConfig: fetchConfig,
     updateConfig,
   };

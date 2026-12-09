@@ -22,7 +22,6 @@ pub mod window_manager;
 
 use ai::AiManager;
 use config::{ui_text, AppConfig};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -34,9 +33,6 @@ pub struct AppState {
         Mutex<std::collections::HashMap<String, tokio_util::sync::CancellationToken>>,
     pub web_chrome: web_chrome::WebChromeState,
 }
-
-/// 启动亮窗（WebView2 初始化补偿）期间的真实展示请求：用户主动打开的窗口不被收回。
-static USER_SHOW_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 /// 配置提交成功后的发布 adapter：先广播已提交快照，再应用原生窗口效果。
 struct TauriConfigPublisher {
@@ -320,7 +316,6 @@ fn toggle_maximize_overlay(app: AppHandle) -> Result<bool, String> {
 #[tauri::command]
 fn show_main_window(app: AppHandle, target_tab: Option<String>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
-        USER_SHOW_REQUESTED.store(true, Ordering::SeqCst);
         if let Ok(hwnd) = window.hwnd() {
             let hwnd_raw = hwnd.0 as _;
             window_manager::apply_main_window_native_style(hwnd_raw);
@@ -380,7 +375,6 @@ fn toggle_maximize_main_window(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn open_history_window(app: AppHandle, session_id: Option<String>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("history") {
-        USER_SHOW_REQUESTED.store(true, Ordering::SeqCst);
         if let Ok(hwnd) = window.hwnd() {
             let hwnd_raw = hwnd.0 as _;
             window_manager::apply_main_window_native_style(hwnd_raw);
@@ -816,38 +810,6 @@ pub fn run() {
                     let _ = window.set_icon(tauri::include_image!("icons/icon.png"));
                 }
             }
-
-            // WebView2 以 visible:false 创建的窗口可能永不完成合成，或永久丢失 eval 通道
-            // （tauri#15652：listen() 注册成功但事件永不送达，首帧画面卡死在加载占位）。
-            // 设置与历史窗口由用户命令打开，最容易命中该缺陷：启动时在屏幕外亮一次，
-            // 让 webview 以可见态完成 core 与消息通道初始化，稍后再收回。
-            // 悬浮窗与弹泡由划词流程自行显示，不需要（也不应该）在这里亮窗。
-            const WARM_UP_LABELS: [&str; 2] = ["main", "history"];
-            for label in WARM_UP_LABELS {
-                if let Some(window) = app.get_webview_window(label) {
-                    let original = window.inner_position().ok();
-                    let _ =
-                        window.set_position(tauri::PhysicalPosition::new(-10000_i32, -10000_i32));
-                    let _ = window.show();
-                    if let Some(pos) = original {
-                        let _ = window.set_position(pos);
-                    }
-                }
-            }
-            let warm_up_handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                // 留出 WebView2 建立 core 与消息通道的时间；期间屏幕外的窗口对用户不可见。
-                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                // 亮窗期间用户已主动打开窗口：不收回那份意图。
-                if USER_SHOW_REQUESTED.load(Ordering::SeqCst) {
-                    return;
-                }
-                for label in WARM_UP_LABELS {
-                    if let Some(window) = warm_up_handle.get_webview_window(label) {
-                        let _ = window.hide();
-                    }
-                }
-            });
 
             // 初始化桌面常驻悬浮球
             if initial_config.general.enable_floating_ball {

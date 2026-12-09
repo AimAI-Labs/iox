@@ -2,7 +2,7 @@ import { useEffect, useState, Suspense, lazy, type ReactNode } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useConfig } from '@/hooks/useConfig';
 import { useTheme } from '@/hooks/useTheme';
-import { I18nProvider } from '@/hooks/useTranslation';
+import { I18nProvider, useTranslation } from '@/hooks/useTranslation';
 import { ThemeProvider } from '@/themes/ThemeProvider';
 import { FloatingBall } from '@/components/overlay';
 import { OverlaySurface } from '@/components/overlay/OverlaySurface';
@@ -16,8 +16,37 @@ const HistoryWindow = lazy(() => import('@/components/history').then((m) => ({ d
 const WebTitleBar = lazy(() => import('@/components/web').then((m) => ({ default: m.WebTitleBar })));
 const WebFrame = lazy(() => import('@/components/web/WebFrame').then((m) => ({ default: m.WebFrame })));
 
+/**
+ * 加载占位视图。首屏看门狗重载用尽后，给出可见的手动重载入口（等价 F5）。
+ * 必须挂在 I18nProvider 之下才能取到文案；配置未就绪时按默认语言呈现。
+ */
+function BootScreen({ stuck }: { stuck: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 min-h-screen bg-zinc-950">
+      <div className="flex items-center gap-1.5">
+        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:-0.3s]" />
+        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:-0.15s]" />
+        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" />
+      </div>
+      {stuck && (
+        <div className="flex items-center gap-2 text-xs text-zinc-400">
+          <span>{t('common.configLoadFailed')}</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded border border-zinc-700 px-2 py-1 text-zinc-200 hover:bg-zinc-800"
+          >
+            {t('common.retry')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function App() {
-  const { config, loading, updateConfig } = useConfig();
+  const { config, loading, bootStuck, updateConfig } = useConfig();
   const [windowLabel, setWindowLabel] = useState<string>('main');
   const urlParams = new URLSearchParams(window.location.search);
   const isWebTitleBar = urlParams.get('view') === 'web_titlebar' || windowLabel.endsWith('_bar');
@@ -44,14 +73,10 @@ export function App() {
     if (windowLabel === 'overlay' || windowLabel === 'floating_ball' || windowLabel === 'bubble') {
       return null;
     }
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-zinc-950">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:-0.3s]" />
-          <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:-0.15s]" />
-          <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" />
-        </div>
-      </div>
+    return withTheme(
+      <I18nProvider languageSetting={config?.general.language}>
+        <BootScreen stuck={bootStuck} />
+      </I18nProvider>
     );
   }
 

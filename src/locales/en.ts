@@ -26,6 +26,7 @@ export const en: TranslationTree = {
     success: 'Success',
     error: 'Error',
     loading: 'Loading...',
+    configLoadFailed: 'Interface configuration could not load',
     options: 'Options',
     tip: 'Tip',
     minimize: 'Minimize',

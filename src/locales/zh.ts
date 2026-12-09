@@ -24,6 +24,7 @@ export const zh = {
     success: '成功',
     error: '错误',
     loading: '加载中...',
+    configLoadFailed: '界面配置未能加载',
     options: '选项',
     tip: '提示',
     minimize: '最小化',
