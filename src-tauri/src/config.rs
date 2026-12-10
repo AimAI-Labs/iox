@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -184,6 +184,36 @@ impl WebNewChatKey {
     }
 }
 
+/// 已提交配置界面语言的原子投影（0 = zh，1 = en）。原生层无需持有配置锁即可
+/// 读取当前界面语言；语言默认英文，直至配置提交或初始化覆盖该投影。
+static UI_LANG: AtomicU8 = AtomicU8::new(1);
+
+/// 依据已提交配置刷新界面语言原子投影，与 `config_updated` 广播同一提交顺序。
+fn publish_ui_lang(config: &AppConfig) {
+    let code = match resolve_language(&config.general.language) {
+        "zh" => 0,
+        _ => 1,
+    };
+    UI_LANG.store(code, Ordering::Relaxed);
+}
+
+/// 当前生效的界面语言（供原生 UI 文案选择）。
+pub fn ui_language() -> &'static str {
+    match UI_LANG.load(Ordering::Relaxed) {
+        0 => "zh",
+        _ => "en",
+    }
+}
+
+/// 按当前界面语言选择一条面向用户的文案。
+pub fn ui_text(zh: &'static str, en: &'static str) -> &'static str {
+    if ui_language() == "zh" {
+        zh
+    } else {
+        en
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneralConfig {
@@ -204,7 +234,7 @@ pub struct GeneralConfig {
     #[serde(default = "default_true")]
     pub auto_check_update: bool,
     #[serde(default = "default_web_window_mode")]
-    pub web_window_mode: String,  // "multi_window" | "tabbed"
+    pub web_window_mode: String, // "multi_window" | "tabbed"
     #[serde(default)]
     pub web_headless_mode: bool,
     /// 无头模式下把 44px 悬浮按钮换成横向胶囊条，充当可拖动的导航栏。
@@ -243,7 +273,7 @@ pub struct GeneralConfig {
     #[serde(default = "default_floating_ball_pos")]
     pub floating_ball_pos: (i32, i32),
     #[serde(default = "default_language")]
-    pub language: String,         // "auto" | "zh" | "en"
+    pub language: String, // "auto" | "zh" | "en"
 }
 
 fn default_file_drag_hover_delay_ms() -> u64 {
@@ -277,8 +307,12 @@ fn default_web_menu_pinned_actions() -> Vec<String> {
         .collect()
 }
 
-fn default_floating_ball_hide_delay_ms() -> u64 { 2500 }
-fn default_floating_ball_hover_delay_ms() -> u64 { 220 }
+fn default_floating_ball_hide_delay_ms() -> u64 {
+    2500
+}
+fn default_floating_ball_hover_delay_ms() -> u64 {
+    220
+}
 
 impl Default for GeneralConfig {
     fn default() -> Self {
@@ -867,7 +901,11 @@ impl AppConfig {
     /// 调试模式（Debug）或显式设置 IOX_ENV=dev 时使用 ".iox-dev"
     /// 生产模式（Release）使用 ".iox"
     pub fn config_dir_name() -> &'static str {
-        if std::env::var("IOX_ENV").map(|v| v == "dev").unwrap_or(false) || cfg!(debug_assertions) {
+        if std::env::var("IOX_ENV")
+            .map(|v| v == "dev")
+            .unwrap_or(false)
+            || cfg!(debug_assertions)
+        {
             ".iox-dev"
         } else {
             ".iox"
@@ -929,7 +967,10 @@ fn migrate(config: &mut AppConfig) -> bool {
                     modified = true;
                 }
                 // 修正旧版本宽泛的 div[role='button'] 导致误点 DeepSeek 搜索功能按钮
-                if action.submit_selector.as_deref() == Some("div[role='button']:not([aria-disabled='true']), button[type='submit']") || action.submit_selector.is_none() {
+                if action.submit_selector.as_deref()
+                    == Some("div[role='button']:not([aria-disabled='true']), button[type='submit']")
+                    || action.submit_selector.is_none()
+                {
                     action.submit_selector = Some("div[role='button'][aria-label*='发送'], div[role='button'][aria-label*='Send'], button[type='submit']".to_string());
                     modified = true;
                 }
@@ -937,9 +978,16 @@ fn migrate(config: &mut AppConfig) -> bool {
                     action.auto_submit = Some(true);
                     modified = true;
                 }
-            } else if url.contains("qianwen.com") || url.contains("tongyi.aliyun.com") || action.id == "act_web_qwen" || action.id == "act_web_tongyi" {
+            } else if url.contains("qianwen.com")
+                || url.contains("tongyi.aliyun.com")
+                || action.id == "act_web_qwen"
+                || action.id == "act_web_tongyi"
+            {
                 if action.input_selector.is_none() {
-                    action.input_selector = Some("textarea, div[contenteditable='true'], [contenteditable='true']".to_string());
+                    action.input_selector = Some(
+                        "textarea, div[contenteditable='true'], [contenteditable='true']"
+                            .to_string(),
+                    );
                     modified = true;
                 }
                 if action.submit_selector.is_none() {
@@ -950,9 +998,15 @@ fn migrate(config: &mut AppConfig) -> bool {
                     action.auto_submit = Some(true);
                     modified = true;
                 }
-            } else if url.contains("kimi.moonshot.cn") || url.contains("kimi.com") || action.id == "act_web_kimi" {
+            } else if url.contains("kimi.moonshot.cn")
+                || url.contains("kimi.com")
+                || action.id == "act_web_kimi"
+            {
                 if action.input_selector.is_none() {
-                    action.input_selector = Some("div[contenteditable='true'], textarea, [contenteditable='true']".to_string());
+                    action.input_selector = Some(
+                        "div[contenteditable='true'], textarea, [contenteditable='true']"
+                            .to_string(),
+                    );
                     modified = true;
                 }
                 if action.submit_selector.is_none() {
@@ -965,7 +1019,8 @@ fn migrate(config: &mut AppConfig) -> bool {
                 }
             } else if url.contains("claude.ai") || action.id == "act_web_claude" {
                 if action.input_selector.is_none() {
-                    action.input_selector = Some("div[contenteditable='true'], fieldset textarea".to_string());
+                    action.input_selector =
+                        Some("div[contenteditable='true'], fieldset textarea".to_string());
                     modified = true;
                 }
                 if action.submit_selector.is_none() {
@@ -978,7 +1033,8 @@ fn migrate(config: &mut AppConfig) -> bool {
                 }
             } else if url.contains("doubao.com") || action.id == "act_web_doubao" {
                 if action.input_selector.is_none() {
-                    action.input_selector = Some("textarea[data-testid*='input'], textarea".to_string());
+                    action.input_selector =
+                        Some("textarea[data-testid*='input'], textarea".to_string());
                     modified = true;
                 }
                 if action.submit_selector.is_none() {
@@ -1128,23 +1184,45 @@ impl ConfigFile {
     }
 
     fn save(&self, config: &AppConfig) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(config)
-            .map_err(|error| format!("配置序列化失败: {error}"))?;
+        let json = serde_json::to_string_pretty(config).map_err(|error| {
+            format!(
+                "{}: {}",
+                ui_text("配置序列化失败", "Failed to serialize config"),
+                error
+            )
+        })?;
         let dir = self
             .path
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        fs::create_dir_all(dir).map_err(|error| format!("配置目录创建失败: {error}"))?;
+        fs::create_dir_all(dir).map_err(|error| {
+            format!(
+                "{}: {}",
+                ui_text("配置目录创建失败", "Failed to create the config directory"),
+                error
+            )
+        })?;
 
         let (temp, mut file) = create_temp_config_file(dir)?;
         let written = write_and_sync(&mut file, json.as_bytes());
         drop(file);
         let result = written
-            .map_err(|error| format!("配置写入失败: {error}"))
+            .map_err(|error| {
+                format!(
+                    "{}: {}",
+                    ui_text("配置写入失败", "Failed to write config"),
+                    error
+                )
+            })
             .and_then(|()| {
-                fs::rename(&temp, &self.path)
-                    .map_err(|error| format!("配置替换失败: {error}"))
+                fs::rename(&temp, &self.path).map_err(|error| {
+                    format!(
+                        "{}: {}",
+                        ui_text("配置替换失败", "Failed to replace config"),
+                        error
+                    )
+                })
             });
         if result.is_err() {
             let _ = fs::remove_file(&temp);
@@ -1162,10 +1240,23 @@ fn create_temp_config_file(dir: &Path) -> Result<(PathBuf, fs::File), String> {
             std::process::id(),
             CONFIG_TEMP_ID.fetch_add(1, Ordering::Relaxed)
         ));
-        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(format!("配置临时文件创建失败: {error}")),
+            Err(error) => {
+                return Err(format!(
+                    "{}: {}",
+                    ui_text(
+                        "配置临时文件创建失败",
+                        "Failed to create the config temp file"
+                    ),
+                    error
+                ))
+            }
         }
     }
 }
@@ -1200,6 +1291,7 @@ impl ConfigStore {
     fn at(path: PathBuf, publisher: Box<dyn ConfigPublisher>) -> Self {
         let file = ConfigFile::new(path);
         let config = file.load();
+        publish_ui_lang(&config);
         Self {
             file,
             state: Mutex::new(config),
@@ -1220,7 +1312,10 @@ impl ConfigStore {
     where
         F: FnOnce(&mut AppConfig) -> bool,
     {
-        let mut state = self.state.lock().map_err(|_| "配置不可用".to_string())?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ui_text("配置不可用", "Config unavailable").to_string())?;
         let previous = state.clone();
         let mut next = previous.clone();
         let changed = intent(&mut next);
@@ -1231,6 +1326,7 @@ impl ConfigStore {
 
         self.file.save(&next)?;
         *state = next.clone();
+        publish_ui_lang(&next);
         self.publisher.publish(&previous, &next);
         Ok(next)
     }
@@ -1305,11 +1401,15 @@ mod tests {
             "actionType": "web", "urlTemplate": "https://aistudio.xiaomimimo.com/#/c",
             "autoSubmit": false, "copyToClipboard": true, "useUrlTemplate": false,
             "enabled": true
-        })).unwrap();
+        }))
+        .unwrap();
         assert!(super::migrate_legacy_mimo_action(&mut action));
         assert_eq!(action.auto_submit, Some(true));
         assert_eq!(action.input_selector.as_deref(), Some("textarea"));
-        assert_eq!(action.submit_selector.as_deref(), Some("button[data-track-id='home_send_btn']"));
+        assert_eq!(
+            action.submit_selector.as_deref(),
+            Some("button[data-track-id='home_send_btn']")
+        );
         assert!(!super::migrate_legacy_mimo_action(&mut action));
         action.auto_submit = Some(false);
         assert!(!super::migrate_legacy_mimo_action(&mut action));
@@ -1322,7 +1422,8 @@ mod tests {
             "id": "act_web_mimo", "name": "MiMo", "icon": "Xiaomi",
             "actionType": "web", "urlTemplate": "https://aistudio.xiaomimimo.com/#/c",
             "autoSubmit": false, "copyToClipboard": true, "enabled": true
-        })).unwrap();
+        }))
+        .unwrap();
         for variant in 0..3 {
             let mut custom = action.clone();
             match variant {
@@ -1802,8 +1903,12 @@ mod tests {
     fn test_default_config_serialization() {
         let config = AppConfig::default();
         let json = serde_json::to_string_pretty(&config).expect("Serialize default config");
-        let deserialized: AppConfig = serde_json::from_str(&json).expect("Deserialize default config");
-        assert_eq!(config.general.global_hotkey, deserialized.general.global_hotkey);
+        let deserialized: AppConfig =
+            serde_json::from_str(&json).expect("Deserialize default config");
+        assert_eq!(
+            config.general.global_hotkey,
+            deserialized.general.global_hotkey
+        );
         assert_eq!(deserialized.general.web_window_mode, "multi_window");
         assert_eq!(deserialized.general.overlay_opacity, 90);
         assert_eq!(deserialized.general.web_window_size, (860.0, 640.0));
@@ -1823,7 +1928,10 @@ mod tests {
             raw["webHeadlessMode"] = serde_json::json!(enabled);
             let config: GeneralConfig = serde_json::from_value(raw.clone()).unwrap();
             assert_eq!(config.web_headless_mode, enabled);
-            assert_eq!(serde_json::to_value(config).unwrap()["webHeadlessMode"], enabled);
+            assert_eq!(
+                serde_json::to_value(config).unwrap()["webHeadlessMode"],
+                enabled
+            );
         }
     }
 
@@ -2010,10 +2118,20 @@ mod tests {
     #[test]
     fn test_action_config_dom_injection() {
         let config = AppConfig::default();
-        let deepseek_action = config.actions.iter().find(|a| a.id == "act_web_deepseek").expect("DeepSeek action exists");
+        let deepseek_action = config
+            .actions
+            .iter()
+            .find(|a| a.id == "act_web_deepseek")
+            .expect("DeepSeek action exists");
         assert_eq!(deepseek_action.action_type, "web");
-        assert_eq!(deepseek_action.url_template.as_deref(), Some("https://chat.deepseek.com/"));
-        assert_eq!(deepseek_action.input_selector.as_deref(), Some("textarea#chat-input, textarea"));
+        assert_eq!(
+            deepseek_action.url_template.as_deref(),
+            Some("https://chat.deepseek.com/")
+        );
+        assert_eq!(
+            deepseek_action.input_selector.as_deref(),
+            Some("textarea#chat-input, textarea")
+        );
         assert_eq!(deepseek_action.auto_submit, Some(true));
 
         // 测试旧版本 JSON 反序列化时新增字段默认解析为 None
@@ -2025,7 +2143,8 @@ mod tests {
             "urlTemplate": "https://example.com/chat",
             "enabled": true
         }"#;
-        let action: ActionConfig = serde_json::from_str(legacy_json).expect("Deserialize legacy action config");
+        let action: ActionConfig =
+            serde_json::from_str(legacy_json).expect("Deserialize legacy action config");
         assert_eq!(action.input_selector, None);
         assert_eq!(action.submit_selector, None);
         assert_eq!(action.auto_submit, None);
@@ -2046,7 +2165,8 @@ mod tests {
             "providers": [],
             "actions": []
         }"#;
-        let config: AppConfig = serde_json::from_str(raw_json).expect("Deserialize config without floating ball");
+        let config: AppConfig =
+            serde_json::from_str(raw_json).expect("Deserialize config without floating ball");
         assert!(config.general.enable_floating_ball);
         assert!(config.general.floating_ball_auto_hide);
         assert_eq!(config.general.floating_ball_pos, (0, 0));
@@ -2108,22 +2228,22 @@ mod tests {
         assert_eq!(
             config_path.parent(),
             sessions_path.parent(),
-            "sessions.jsonl 必须与 config.json 处于同一目录下"
+            "sessions.jsonl must be in the same directory as config.json"
         );
         assert_eq!(
             sessions_path.file_name().and_then(|n| n.to_str()),
             Some("sessions.jsonl"),
-            "迁移源文件名必须为 sessions.jsonl"
+            "Migration source file must be named sessions.jsonl"
         );
         assert_eq!(
             config_path.parent(),
             sessions_db_path.parent(),
-            "sessions.db 必须与 config.json 处于同一目录下"
+            "sessions.db must be in the same directory as config.json"
         );
         assert_eq!(
             sessions_db_path.file_name().and_then(|n| n.to_str()),
             Some("sessions.db"),
-            "会话数据库文件名必须为 sessions.db"
+            "Session database file must be named sessions.db"
         );
     }
 
@@ -2145,7 +2265,8 @@ mod tests {
             "providers": [],
             "actions": []
         }"#;
-        let config: AppConfig = serde_json::from_str(legacy_json).expect("Deserialize legacy config without language");
+        let config: AppConfig =
+            serde_json::from_str(legacy_json).expect("Deserialize legacy config without language");
         assert_eq!(config.general.language, "auto");
     }
 
@@ -2162,12 +2283,24 @@ mod tests {
         let zh_config = AppConfig::default_for_language("zh");
         let en_config = AppConfig::default_for_language("en");
 
-        let zh_translate = zh_config.actions.iter().find(|a| a.id == "act_translate").expect("zh translate action");
-        let en_translate = en_config.actions.iter().find(|a| a.id == "act_translate").expect("en translate action");
+        let zh_translate = zh_config
+            .actions
+            .iter()
+            .find(|a| a.id == "act_translate")
+            .expect("zh translate action");
+        let en_translate = en_config
+            .actions
+            .iter()
+            .find(|a| a.id == "act_translate")
+            .expect("en translate action");
 
         assert_eq!(zh_translate.name, "翻译");
         assert_eq!(en_translate.name, "Translate");
-        assert!(en_translate.prompt_template.as_ref().unwrap().contains("professional translator"));
+        assert!(en_translate
+            .prompt_template
+            .as_ref()
+            .unwrap()
+            .contains("professional translator"));
     }
 
     fn contract_fixture_path() -> PathBuf {
@@ -2228,19 +2361,26 @@ mod tests {
         let fixture = Fixture::new();
         fixture.seed(raw_json);
         let config = fixture.store().snapshot();
-        assert_eq!(config.actions[0].url_template.as_deref(), Some("https://www.kimi.com/"));
+        assert_eq!(
+            config.actions[0].url_template.as_deref(),
+            Some("https://www.kimi.com/")
+        );
     }
 }
-
-
 
 #[cfg(test)]
 mod file_selection_config_tests {
     #[test]
     fn floating_ball_delays_support_legacy_configs_and_round_trip() {
         let mut json = serde_json::to_value(super::AppConfig::default()).unwrap();
-        json["general"].as_object_mut().unwrap().remove("floatingBallHideDelayMs");
-        json["general"].as_object_mut().unwrap().remove("floatingBallHoverDelayMs");
+        json["general"]
+            .as_object_mut()
+            .unwrap()
+            .remove("floatingBallHideDelayMs");
+        json["general"]
+            .as_object_mut()
+            .unwrap()
+            .remove("floatingBallHoverDelayMs");
         let legacy: super::AppConfig = serde_json::from_value(json).unwrap();
         assert_eq!(legacy.general.floating_ball_hide_delay_ms, 2500);
         assert_eq!(legacy.general.floating_ball_hover_delay_ms, 220);
@@ -2257,13 +2397,19 @@ mod file_selection_config_tests {
     fn file_drag_hover_delay_defaults_for_legacy_configs_and_round_trips() {
         let mut json = serde_json::to_value(super::AppConfig::default()).unwrap();
         assert_eq!(json["general"]["fileDragHoverDelayMs"], 1000);
-        json["general"].as_object_mut().unwrap().remove("fileDragHoverDelayMs");
+        json["general"]
+            .as_object_mut()
+            .unwrap()
+            .remove("fileDragHoverDelayMs");
         let legacy: super::AppConfig = serde_json::from_value(json).unwrap();
         let mut json = serde_json::to_value(legacy).unwrap();
         assert_eq!(json["general"]["fileDragHoverDelayMs"], 1000);
         json["general"]["fileDragHoverDelayMs"] = serde_json::json!(650);
         let custom: super::AppConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(serde_json::to_value(custom).unwrap()["general"]["fileDragHoverDelayMs"], 650);
+        assert_eq!(
+            serde_json::to_value(custom).unwrap()["general"]["fileDragHoverDelayMs"],
+            650
+        );
     }
 
     #[test]
@@ -2304,8 +2450,14 @@ mod file_selection_config_tests {
     fn file_selection_is_opt_in_for_new_and_legacy_configs() {
         let mut json = serde_json::to_value(super::AppConfig::default()).unwrap();
         assert_eq!(json["general"]["autoPopupOnFileSelection"], false);
-        json["general"].as_object_mut().unwrap().remove("autoPopupOnFileSelection");
+        json["general"]
+            .as_object_mut()
+            .unwrap()
+            .remove("autoPopupOnFileSelection");
         let legacy: super::AppConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(serde_json::to_value(legacy).unwrap()["general"]["autoPopupOnFileSelection"], false);
+        assert_eq!(
+            serde_json::to_value(legacy).unwrap()["general"]["autoPopupOnFileSelection"],
+            false
+        );
     }
 }

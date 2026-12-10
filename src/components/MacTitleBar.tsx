@@ -5,6 +5,7 @@ import { MacTrafficLights } from '@/components/MacTrafficLights';
 import { useUiTheme } from '@/themes/ThemeProvider';
 import { cn } from '@/lib/utils';
 import { useTitleBarDrag } from '@/hooks/useTitleBarDrag';
+import { useTranslation } from '@/hooks/useTranslation';
 
 export interface MacTitleBarProps {
   title?: React.ReactNode;
@@ -17,7 +18,7 @@ export interface MacTitleBarProps {
 }
 
 export const MacTitleBar: React.FC<MacTitleBarProps> = ({
-  title = 'IOX 设置',
+  title,
   onClose,
   onMinimize,
   onMaximize,
@@ -25,6 +26,7 @@ export const MacTitleBar: React.FC<MacTitleBarProps> = ({
   tools,
   className,
 }) => {
+  const { t } = useTranslation();
   const uiTheme = useUiTheme();
   const showTrafficLights = uiTheme.titleBarControls === 'traffic-lights';
 
@@ -99,7 +101,7 @@ export const MacTitleBar: React.FC<MacTitleBarProps> = ({
       </div>
 
       <div className="mac-titlebar-title">
-        {title}
+        {title ?? t('settings.title')}
       </div>
 
       <div className="flex items-center justify-end gap-1 min-w-[70px]">

@@ -10,6 +10,7 @@ import { formatQuoteText } from '@/lib/formatQuote';
 import { getThinkingRequestOptions, type ThinkingMode } from '@/lib/reasoning';
 import { createActionStreamClient, type ActionStreamClient } from '@/lib/actionStreamClient';
 import { isProviderSelectable, resolveProviderModel } from '@/lib/provider';
+import { useTranslation } from '@/hooks/useTranslation';
 
 interface UseActionStreamProps {
   config: AppConfig | null;
@@ -23,6 +24,7 @@ interface UseActionStreamProps {
 
 export function useActionStream({ config, workspace, selectionText, isPinned, onShowCard,
   updateWindowSize, executeGracefulHide }: UseActionStreamProps) {
+  const { t, resolvedLanguage } = useTranslation();
   const clientRef = useRef<ActionStreamClient | null>(null);
   const getStreamClient = useCallback(() => {
     if (!clientRef.current) clientRef.current = createActionStreamClient({
@@ -61,7 +63,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
   // 动作绑定的服务商即使已停用也照常执行；停用只影响选择器可见性。
   const defaultModel = (action: ActionConfig) =>
     resolveProviderModel(config?.providers.find((p) => p.id === action.providerId));
-  const reportMissingModel = () => workspace.reportError('⚠️ 当前未配置可用模型，请在下方切换服务商或前往设置添加模型。');
+  const reportMissingModel = () => workspace.reportError(`⚠️ ${t('card.noModelAvailable')}`);
 
   async function triggerWeb(action: ActionConfig, text: string, autoSubmitOverride?: boolean) {
     try {
@@ -96,7 +98,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     if (!model.trim()) {
       void clientRef.current?.detach(clientRef.current.activeActionId === action.id);
       const failed = workspace.startInitial(action, model, selectionText, thinkingMode);
-      workspace.finish(failed.generationId, { error: '⚠️ 当前未配置可用模型，请在下方切换服务商或前往设置添加模型。' });
+      workspace.finish(failed.generationId, { error: `⚠️ ${t('card.noModelAvailable')}` });
       onShowCard();
       await updateWindowSize('card', true); return;
     }
@@ -131,6 +133,44 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     }
     workspace.openEmpty(action, defaultModel(action), quote); onShowCard();
     await updateWindowSize('card', true);
+  };
+
+  // 独立弹泡（钉住卡片可见时的划词弹泡）转发来的动作：卡片保持原样，动作在卡片里开新标签。
+  // 刻意不 stop()/detach()：其他标签的流式生成不受打扰；同动作的替换由 AiManager 身份规则处理。
+  const handleBubbleAction = async (
+    actionId: string, text: string, mode: 'click' | 'quote' | 'noText',
+  ) => {
+    const action = config?.actions.find((a) => a.id === actionId);
+    if (!action) return;
+    const thinkingMode = workspace.getSnapshot().active?.thinkingMode ?? 'quick';
+    if (action.actionType === 'copy') { await copyText(text); return; }
+    if (mode === 'quote') {
+      const quote = formatQuoteText(text);
+      if (action.actionType === 'web') {
+        if (action.copyToClipboard && quote) await copyText(quote);
+        await triggerWeb(action, quote, false); return;
+      }
+      workspace.openEmptyAsNewTab(action, defaultModel(action), quote, thinkingMode);
+      onShowCard(); return;
+    }
+    if (mode === 'noText') {
+      if (action.actionType === 'web') { await triggerWeb(action, ''); return; }
+      workspace.openEmptyAsNewTab(action, defaultModel(action), '', thinkingMode);
+      onShowCard(); return;
+    }
+    if (action.actionType === 'web') {
+      if (action.copyToClipboard && text) await copyText(text);
+      await triggerWeb(action, text); return;
+    }
+    const model = defaultModel(action);
+    if (!model.trim()) {
+      const failed = workspace.startInitialAsNewTab(action, model, text, thinkingMode);
+      workspace.finish(failed.generationId, { error: `⚠️ ${t('card.noModelAvailable')}` });
+      onShowCard(); return;
+    }
+    const plan = workspace.startInitialAsNewTab(action, model, text, thinkingMode);
+    onShowCard();
+    await send(plan);
   };
 
   const hasModel = () => {
@@ -170,12 +210,12 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
   const handleCloseRightTabs = (id: string) => navigate(() => workspace.closeRight(id));
   const handleExportMarkdown = async () => {
     const active = workspace.getSnapshot().active;
-    if (active) await copyText(exportMarkdown(active));
+    if (active) await copyText(exportMarkdown(active, resolvedLanguage));
   };
   const handleCancel = async () => { await clientRef.current?.cancel(); };
 
   return { handleTriggerAction, handleTriggerActionWithoutText, handleTriggerQuoteAction,
-    handleSendFollowUp, handleEditMessage, handleRegenerateCurrentTurn,
+    handleBubbleAction, handleSendFollowUp, handleEditMessage, handleRegenerateCurrentTurn,
     handleProviderChange, handleModelChange, handleThinkingModeChange, handleNewChat,
     handleSelectTab, handleCloseTab, handleCloseOtherTabs, handleCloseLeftTabs, handleCloseRightTabs,
     handleExportMarkdown, handleCancel, handleDetachStream };

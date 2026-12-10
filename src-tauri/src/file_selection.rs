@@ -54,9 +54,18 @@ fn filter_files(paths: Vec<String>) -> Vec<String> {
 pub fn claim_dropped_files(drag_id: u64, files: &[String]) -> Result<(), String> {
     DRAG_SESSION
         .lock()
-        .map_err(|_| "文件拖放不可用")?
+        .map_err(|_| {
+            crate::config::ui_text("文件拖放不可用", "File drag-and-drop is unavailable")
+                .to_string()
+        })?
         .as_mut()
-        .ok_or("文件拖放已失效，请重新拖入文件")?
+        .ok_or_else(|| {
+            crate::config::ui_text(
+                "文件拖放已失效，请重新拖入文件",
+                "File drag-and-drop has expired; drag the files in again",
+            )
+            .to_string()
+        })?
         .claim(drag_id, files)
 }
 
@@ -90,7 +99,10 @@ fn enabled(app: &AppHandle) -> bool {
     app.try_state::<crate::AppState>().is_some_and(|state| {
         state.config.try_snapshot().is_some_and(|config| {
             config.general.auto_popup_on_file_selection
-                && config.actions.iter().any(|action| action.enabled && action.action_type == "web")
+                && config
+                    .actions
+                    .iter()
+                    .any(|action| action.enabled && action.action_type == "web")
                 && crate::trigger::modifier_satisfied(&config.general.trigger_modifier)
                 && !config
                     .blacklist
@@ -183,7 +195,8 @@ pub fn mouse_down(app: &AppHandle, point: (i32, i32), inside_overlay: bool) {
                 GetSystemMetrics(SM_CYDRAG).max(1),
             )
         };
-        let delay_ms = app.state::<crate::AppState>()
+        let delay_ms = app
+            .state::<crate::AppState>()
             .config
             .snapshot()
             .general
@@ -215,7 +228,8 @@ pub fn mouse_down(app: &AppHandle, point: (i32, i32), inside_overlay: bool) {
                     } else {
                         return;
                     }
-                    let count = main_app.state::<crate::AppState>()
+                    let count = main_app
+                        .state::<crate::AppState>()
                         .config
                         .snapshot()
                         .actions
@@ -224,7 +238,11 @@ pub fn mouse_down(app: &AppHandle, point: (i32, i32), inside_overlay: bool) {
                         .count();
                     let layout = FileMenuLayout::new(count);
                     let (width, height) = crate::window_manager::fit_overlay_size(
-                        &main_app, position.0, position.1, layout.width, layout.height,
+                        &main_app,
+                        position.0,
+                        position.1,
+                        layout.width,
+                        layout.height,
                     );
                     let _ = main_app.emit_to(
                         "overlay",

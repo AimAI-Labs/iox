@@ -154,7 +154,11 @@ impl FileDragSession {
 
     pub fn claim(&mut self, id: u64, files: &[String]) -> Result<(), String> {
         if self.id != id || !self.dropped || self.claimed || !self.matches(files) {
-            return Err("文件拖放已失效，请重新拖入文件".into());
+            return Err(crate::config::ui_text(
+                "文件拖放已失效，请重新拖入文件",
+                "File drag-and-drop has expired; drag the files in again",
+            )
+            .into());
         }
         self.claimed = true;
         Ok(())

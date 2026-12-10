@@ -103,9 +103,14 @@ export const ActionPresetMenu: React.FC<ActionPresetMenuProps> = ({
                       key={preset.template.defaultIdPrefix}
                       type="button"
                       onClick={() => {
+                        // 按界面语言挑选预设文案，写入的动作保持 ActionConfig 形状
                         onSelectPreset({
                           ...preset.template,
                           defaultIdPrefix: preset.template.defaultIdPrefix,
+                          name: isZh ? preset.template.nameZh ?? preset.template.name : preset.template.name,
+                          promptTemplate: isZh
+                            ? preset.template.promptTemplateZh ?? preset.template.promptTemplate
+                            : preset.template.promptTemplate,
                         });
                         onClose();
                       }}
@@ -116,10 +121,10 @@ export const ActionPresetMenu: React.FC<ActionPresetMenuProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="font-medium text-xs text-foreground leading-tight truncate">
-                          {preset.template.name}
+                          {isZh ? preset.template.nameZh ?? preset.template.name : preset.template.name}
                         </div>
                         <div className="text-[10px] text-muted-foreground truncate leading-tight mt-0.5">
-                          {preset.description}
+                          {isZh ? preset.descriptionZh ?? preset.description : preset.description}
                         </div>
                       </div>
                     </button>

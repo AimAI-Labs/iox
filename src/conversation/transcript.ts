@@ -34,10 +34,12 @@ function estimateTokens(content: string): number {
   return Math.ceil(tokens);
 }
 
-export function exportMarkdown(conversation: Conversation): string {
-  const selection = conversation.selectedText ? `### 原始选中文本\n> ${conversation.selectedText.replace(/\n/g, '\n> ')}\n\n` : '';
-  const turns = conversation.turns.map((turn) => `### 用户\n\n${turn.prompt}\n\n### 助手\n\n${turn.answer}`).join('\n\n---\n\n');
-  return `# IOX AI 对话记录\n\n- **动作**: ${conversation.action.name}\n- **模型**: ${conversation.selectedModel}\n\n${selection}${turns}\n`;
+/** 导出 Markdown；`lang` 决定标题与角色标签语言，默认英文以兼容直接调用方。 */
+export function exportMarkdown(conversation: Conversation, lang: 'zh' | 'en' = 'en'): string {
+  const zh = lang === 'zh';
+  const selection = conversation.selectedText ? `### ${zh ? '原始选中文本' : 'Original selected text'}\n> ${conversation.selectedText.replace(/\n/g, '\n> ')}\n\n` : '';
+  const turns = conversation.turns.map((turn) => `### ${zh ? '用户' : 'User'}\n\n${turn.prompt}\n\n### ${zh ? '助手' : 'Assistant'}\n\n${turn.answer}`).join('\n\n---\n\n');
+  return `# ${zh ? 'IOX AI 对话记录' : 'IOX AI conversation'}\n\n- **${zh ? '动作' : 'Action'}**: ${conversation.action.name}\n- **${zh ? '模型' : 'Model'}**: ${conversation.selectedModel}\n\n${selection}${turns}\n`;
 }
 
 export function persistConversation(conversation: Conversation): PersistedConversation {

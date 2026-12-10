@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/hooks/useTranslation';
 
 export interface WindowsCaptionControlsProps {
   onClose?: () => void;
@@ -21,11 +22,12 @@ export const WindowsCaptionControls: React.FC<WindowsCaptionControlsProps> = ({
   onMinimize,
   onMaximize,
   isMaximized = false,
-  closeTitle = '关闭',
-  minimizeTitle = '最小化',
-  maximizeTitle = '最大化',
+  closeTitle,
+  minimizeTitle,
+  maximizeTitle,
   className,
 }) => {
+  const { t } = useTranslation();
   const handle = (action?: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation();
     action?.();
@@ -42,7 +44,7 @@ export const WindowsCaptionControls: React.FC<WindowsCaptionControlsProps> = ({
         className={BUTTON_CLASS}
         onClick={handle(onMinimize)}
         onMouseDown={(e) => e.stopPropagation()}
-        title={minimizeTitle}
+        title={minimizeTitle ?? t('common.minimize')}
       >
         <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
           <path d="M2 6h8" stroke="currentColor" strokeWidth="1.2" />
@@ -55,7 +57,7 @@ export const WindowsCaptionControls: React.FC<WindowsCaptionControlsProps> = ({
         className={BUTTON_CLASS}
         onClick={handle(onMaximize)}
         onMouseDown={(e) => e.stopPropagation()}
-        title={maximizeTitle}
+        title={maximizeTitle ?? t('common.maximize')}
       >
         {isMaximized ? (
           <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
@@ -94,7 +96,7 @@ export const WindowsCaptionControls: React.FC<WindowsCaptionControlsProps> = ({
         )}
         onClick={handle(onClose)}
         onMouseDown={(e) => e.stopPropagation()}
-        title={closeTitle}
+        title={closeTitle ?? t('common.close')}
       >
         <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
           <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.2" />

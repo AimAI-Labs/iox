@@ -223,7 +223,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
               <Input
                 type="text"
                 value={general.globalHotkey}
-                placeholder="例如: Alt+Space"
+                placeholder={t('settings.general.globalHotkeyPlaceholder')}
                 onChange={(e) =>
                   onUpdateGeneral({ globalHotkey: e.target.value })
                 }

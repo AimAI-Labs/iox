@@ -3,16 +3,25 @@ import { ActionConfig } from '@/types/config';
 export interface PresetActionTemplate {
   category: 'web' | 'api' | 'utility';
   categoryLabel: string;
-  template: Omit<ActionConfig, 'id'> & { defaultIdPrefix: string };
+  template: Omit<ActionConfig, 'id'> & {
+    defaultIdPrefix: string;
+    /** 中文界面下的动作名；缺省时两种语言共用 `name` */
+    nameZh?: string;
+    /** 中文界面下的提示词模板；缺省时两种语言共用 `promptTemplate` */
+    promptTemplateZh?: string;
+  };
   description: string;
+  /** 中文界面下的描述；缺省时两种语言共用 `description` */
+  descriptionZh?: string;
 }
 
 export const PRESET_ACTIONS: PresetActionTemplate[] = [
   // --- Web 官网直达 ---
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '小米 MiMo AI Studio 官网，自动填入并发送划词内容',
+    categoryLabel: 'Web Sites',
+    description: 'Xiaomi MiMo AI Studio official site, auto-fills and sends the selected text',
+    descriptionZh: '小米 MiMo AI Studio 官网，自动填入并发送划词内容',
     template: {
       defaultIdPrefix: 'act_web_mimo',
       name: 'MiMo',
@@ -29,8 +38,9 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: 'DeepSeek 官方大模型对话，全自动注入并提交',
+    categoryLabel: 'Web Sites',
+    description: 'DeepSeek official chat, fully automated injection and submit',
+    descriptionZh: 'DeepSeek 官方大模型对话，全自动注入并提交',
     template: {
       defaultIdPrefix: 'act_web_deepseek',
       name: 'DeepSeek',
@@ -46,8 +56,9 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '月之暗面 Kimi 智能助手，全自动填入并发送',
+    categoryLabel: 'Web Sites',
+    description: 'Moonshot Kimi assistant, auto-fills and sends',
+    descriptionZh: '月之暗面 Kimi 智能助手，全自动填入并发送',
     template: {
       defaultIdPrefix: 'act_web_kimi',
       name: 'Kimi',
@@ -63,8 +74,9 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: 'Anthropic 官方 Claude 网页版，自动填入与提交',
+    categoryLabel: 'Web Sites',
+    description: 'Anthropic official Claude web app, auto-fills and submits',
+    descriptionZh: 'Anthropic 官方 Claude 网页版，自动填入与提交',
     template: {
       defaultIdPrefix: 'act_web_claude',
       name: 'Claude',
@@ -80,11 +92,13 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '字节跳动 豆包 AI 对话官网',
+    categoryLabel: 'Web Sites',
+    description: 'ByteDance Doubao AI chat site',
+    descriptionZh: '字节跳动 豆包 AI 对话官网',
     template: {
       defaultIdPrefix: 'act_web_doubao',
-      name: '豆包',
+      name: 'Doubao',
+      nameZh: '豆包',
       icon: 'Doubao',
       actionType: 'web',
       urlTemplate: 'https://www.doubao.com/chat/',
@@ -97,11 +111,13 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '国内知名的 AI 结构化搜索与文献检索',
+    categoryLabel: 'Web Sites',
+    description: 'Well-known structured AI search and literature retrieval',
+    descriptionZh: '国内知名的 AI 结构化搜索与文献检索',
     template: {
       defaultIdPrefix: 'act_web_metaso',
-      name: '秘塔AI',
+      name: 'Metaso AI',
+      nameZh: '秘塔AI',
       icon: 'Metaso',
       actionType: 'web',
       urlTemplate: 'https://metaso.cn/?q={text}',
@@ -111,8 +127,9 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: 'OpenAI 官方 ChatGPT 网页版，自动填入问题',
+    categoryLabel: 'Web Sites',
+    description: 'OpenAI official ChatGPT web app, auto-fills the question',
+    descriptionZh: 'OpenAI 官方 ChatGPT 网页版，自动填入问题',
     template: {
       defaultIdPrefix: 'act_web_chatgpt',
       name: 'ChatGPT',
@@ -125,11 +142,13 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '全球知名的 AI 搜索引擎，快速提供权威引用',
+    categoryLabel: 'Web Sites',
+    description: 'Worldwide AI search engine with fast authoritative citations',
+    descriptionZh: '全球知名的 AI 搜索引擎，快速提供权威引用',
     template: {
       defaultIdPrefix: 'act_web_search',
-      name: 'AI搜索 (Perplexity)',
+      name: 'AI Search (Perplexity)',
+      nameZh: 'AI搜索 (Perplexity)',
       icon: 'Perplexity',
       actionType: 'web',
       urlTemplate: 'https://www.perplexity.ai/search?q={text}',
@@ -140,11 +159,13 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '阿里云通义千问官方网页，支持智能问答',
+    categoryLabel: 'Web Sites',
+    description: 'Alibaba Tongyi Qianwen official site with smart Q&A',
+    descriptionZh: '阿里云通义千问官方网页，支持智能问答',
     template: {
       defaultIdPrefix: 'act_web_qwen',
-      name: '问千问',
+      name: 'Qianwen',
+      nameZh: '问千问',
       icon: 'Qwen',
       actionType: 'web',
       urlTemplate: 'https://www.qianwen.com/',
@@ -157,11 +178,13 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '专为程序员打造的代码与技术搜索引擎',
+    categoryLabel: 'Web Sites',
+    description: 'Code and technical search engine built for programmers',
+    descriptionZh: '专为程序员打造的代码与技术搜索引擎',
     template: {
       defaultIdPrefix: 'act_web_phind',
-      name: 'Phind (代码搜索)',
+      name: 'Phind (Code Search)',
+      nameZh: 'Phind (代码搜索)',
       icon: 'Phind',
       actionType: 'web',
       urlTemplate: 'https://www.phind.com/search?q={text}',
@@ -172,11 +195,13 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '支持多语言检索与跨语种信息整合的 AI 搜索引擎',
+    categoryLabel: 'Web Sites',
+    description: 'AI search engine with multilingual retrieval and cross-language synthesis',
+    descriptionZh: '支持多语言检索与跨语种信息整合的 AI 搜索引擎',
     template: {
       defaultIdPrefix: 'act_web_felo',
-      name: 'Felo AI 搜索',
+      name: 'Felo AI Search',
+      nameZh: 'Felo AI 搜索',
       icon: 'Felo',
       actionType: 'web',
       urlTemplate: 'https://felo.ai/search?q={text}',
@@ -187,11 +212,13 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   },
   {
     category: 'web',
-    categoryLabel: 'Web 官网直达',
-    description: '360 纯净 AI 搜索直达',
+    categoryLabel: 'Web Sites',
+    description: 'Direct access to the clean 360 AI search',
+    descriptionZh: '360 纯净 AI 搜索直达',
     template: {
       defaultIdPrefix: 'act_web_360',
-      name: '360 AI 搜索',
+      name: '360 AI Search',
+      nameZh: '360 AI 搜索',
       icon: 'Ai360',
       actionType: 'web',
       urlTemplate: 'https://ai.360.com/search?q={text}',
@@ -203,53 +230,65 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   // --- API 原地卡片模式 ---
   {
     category: 'api',
-    categoryLabel: 'API 流式卡片',
-    description: '中英互译专业翻译官，原地输出地道译文',
+    categoryLabel: 'API Streaming Card',
+    description: 'Professional EN/ZH translator, outputs idiomatic translation in place',
+    descriptionZh: '中英互译专业翻译官，原地输出地道译文',
     template: {
       defaultIdPrefix: 'act_translate',
-      name: '翻译',
+      name: 'Translate',
+      nameZh: '翻译',
       icon: 'Languages',
       actionType: 'api',
-      promptTemplate: '你是一位专业翻译官。请将以下内容翻译为地道流畅的语言（中文转英文，外语转中文），直接输出译文：\n\n{text}',
+      promptTemplate: 'You are a professional translator. Translate the following into idiomatic, fluent language (Chinese to English, foreign language to Chinese), outputting only the translation:\n\n{text}',
+      promptTemplateZh: '你是一位专业翻译官。请将以下内容翻译为地道流畅的语言（中文转英文，外语转中文），直接输出译文：\n\n{text}',
       enabled: true,
     },
   },
   {
     category: 'api',
-    categoryLabel: 'API 流式卡片',
-    description: '提炼要点与关键结论',
+    categoryLabel: 'API Streaming Card',
+    description: 'Extract key points and main conclusions',
+    descriptionZh: '提炼要点与关键结论',
     template: {
       defaultIdPrefix: 'act_summarize',
-      name: '总结',
+      name: 'Summarize',
+      nameZh: '总结',
       icon: 'FileText',
       actionType: 'api',
-      promptTemplate: '请简明扼要地总结以下内容的核心要点与关键结论：\n\n{text}',
+      promptTemplate: 'Concisely summarize the key points and main conclusions of the following content:\n\n{text}',
+      promptTemplateZh: '请简明扼要地总结以下内容的核心要点与关键结论：\n\n{text}',
       enabled: true,
     },
   },
   {
     category: 'api',
-    categoryLabel: 'API 流式卡片',
-    description: '对文本进行语句润色与表达优化',
+    categoryLabel: 'API Streaming Card',
+    description: 'Polish wording and improve phrasing',
+    descriptionZh: '对文本进行语句润色与表达优化',
     template: {
       defaultIdPrefix: 'act_polish',
-      name: '润色',
+      name: 'Polish',
+      nameZh: '润色',
       icon: 'Sparkles',
       actionType: 'api',
-      promptTemplate: '请对以下文本进行润色优化，使其表达更清晰、专业、流畅，保留原文核心语义：\n\n{text}',
+      promptTemplate: 'Polish and optimize the following text so it reads clearer, more professional and more fluent, keeping the original meaning:\n\n{text}',
+      promptTemplateZh: '请对以下文本进行润色优化，使其表达更清晰、专业、流畅，保留原文核心语义：\n\n{text}',
       enabled: true,
     },
   },
   {
     category: 'api',
-    categoryLabel: 'API 流式卡片',
-    description: '深入分析代码逻辑、潜在 Bug 与优化建议',
+    categoryLabel: 'API Streaming Card',
+    description: 'Deep analysis of code logic, potential bugs and optimization advice',
+    descriptionZh: '深入分析代码逻辑、潜在 Bug 与优化建议',
     template: {
       defaultIdPrefix: 'act_explain_code',
-      name: '代码解释',
+      name: 'Explain Code',
+      nameZh: '代码解释',
       icon: 'Terminal',
       actionType: 'api',
-      promptTemplate: '请作为资深软件工程师，为我详细解释以下代码的逻辑、关键步骤并指出可能的改进点：\n\n```\n{text}\n```',
+      promptTemplate: 'As a senior software engineer, explain the logic and key steps of the following code and point out possible improvements:\n\n```\n{text}\n```',
+      promptTemplateZh: '请作为资深软件工程师，为我详细解释以下代码的逻辑、关键步骤并指出可能的改进点：\n\n```\n{text}\n```',
       enabled: true,
     },
   },
@@ -257,11 +296,13 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   // --- 工具类 ---
   {
     category: 'utility',
-    categoryLabel: '实用工具',
-    description: '快速将划选的文本复制到系统剪贴板',
+    categoryLabel: 'Utilities',
+    description: 'Copy the selected text to the system clipboard',
+    descriptionZh: '快速将划选的文本复制到系统剪贴板',
     template: {
       defaultIdPrefix: 'act_copy',
-      name: '复制',
+      name: 'Copy',
+      nameZh: '复制',
       icon: 'Copy',
       actionType: 'copy',
       copyToClipboard: true,

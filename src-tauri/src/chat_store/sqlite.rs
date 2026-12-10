@@ -3,6 +3,11 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 use std::time::Duration;
 
+/// 按当前界面语言选择一条面向用户的错误文案。
+fn ui_err(zh: &'static str, en: &'static str) -> String {
+    crate::config::ui_text(zh, en).to_string()
+}
+
 /// `PRAGMA user_version` 持有已落盘的 schema 版本。
 const SCHEMA_VERSION: i64 = 2;
 
@@ -37,18 +42,38 @@ fn from_sql_timestamp(value: i64) -> u64 {
 pub(super) fn open(path: &Path) -> Result<Connection, String> {
     let parent = path.parent().unwrap_or_else(|| Path::new(""));
     if !parent.as_os_str().is_empty() {
-        std::fs::create_dir_all(parent).map_err(|_| "无法创建会话目录".to_string())?;
+        std::fs::create_dir_all(parent).map_err(|_| {
+            ui_err(
+                "无法创建会话目录",
+                "Could not create the sessions directory",
+            )
+        })?;
     }
 
-    let conn = Connection::open(path).map_err(|_| "无法打开会话数据库".to_string())?;
-    conn.busy_timeout(Duration::from_secs(5))
-        .map_err(|_| "无法配置会话数据库等待策略".to_string())?;
+    let conn = Connection::open(path)
+        .map_err(|_| ui_err("无法打开会话数据库", "Could not open the session database"))?;
+    conn.busy_timeout(Duration::from_secs(5)).map_err(|_| {
+        ui_err(
+            "无法配置会话数据库等待策略",
+            "Could not configure the session database busy timeout",
+        )
+    })?;
     // journal_mode 会回传一行结果，不能走 execute_batch。
     conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))
-        .map_err(|_| "无法启用会话数据库日志".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法启用会话数据库日志",
+                "Could not enable the session database journal",
+            )
+        })?;
     // WAL 下 FULL 仍然每次提交落盘，与旧的临时文件 fsync 语义一致。
     conn.execute_batch("PRAGMA synchronous = FULL; PRAGMA temp_store = MEMORY;")
-        .map_err(|_| "无法配置会话数据库持久性".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法配置会话数据库持久性",
+                "Could not configure the session database durability",
+            )
+        })?;
     migrate(&conn)?;
     Ok(conn)
 }
@@ -56,9 +81,17 @@ pub(super) fn open(path: &Path) -> Result<Connection, String> {
 fn migrate(conn: &Connection) -> Result<(), String> {
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .map_err(|_| "无法读取会话数据库版本".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法读取会话数据库版本",
+                "Could not read the session database version",
+            )
+        })?;
     if version > SCHEMA_VERSION {
-        return Err("会话数据库由更高版本创建，无法读取".to_string());
+        return Err(ui_err(
+            "会话数据库由更高版本创建，无法读取",
+            "Session database was created by a newer version and cannot be read",
+        ));
     }
 
     if version < 1 {
@@ -84,7 +117,12 @@ fn migrate(conn: &Connection) -> Result<(), String> {
              PRAGMA user_version = 1;
              COMMIT;",
         )
-        .map_err(|_| "无法创建会话数据库结构".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法创建会话数据库结构",
+                "Could not create the session database schema",
+            )
+        })?;
     }
 
     // v2：软删除墓碑，用于把删除传播到远程。
@@ -95,14 +133,22 @@ fn migrate(conn: &Connection) -> Result<(), String> {
              PRAGMA user_version = 2;
              COMMIT;",
         )
-        .map_err(|_| "无法升级会话数据库结构".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法升级会话数据库结构",
+                "Could not upgrade the session database schema",
+            )
+        })?;
     }
 
     Ok(())
 }
 
 fn decode(id: &str, payload: &str) -> Result<ChatSessionData, String> {
-    serde_json::from_str(payload).map_err(|_| format!("会话 {} 的数据无法解析", id))
+    serde_json::from_str(payload).map_err(|_| {
+        crate::config::ui_text("会话 {} 的数据无法解析", "Could not parse session {} data")
+            .replace("{}", id)
+    })
 }
 
 pub(super) fn list(conn: &Connection) -> Result<Vec<SessionMeta>, String> {
@@ -111,7 +157,7 @@ pub(super) fn list(conn: &Connection) -> Result<Vec<SessionMeta>, String> {
             "SELECT id, title, action_id, model, updated_at FROM sessions",
             " WHERE deleted_at = 0 ORDER BY updated_at DESC, id DESC"
         ))
-        .map_err(|_| "无法读取会话列表".to_string())?;
+        .map_err(|_| ui_err("无法读取会话列表", "Could not read the session list"))?;
     let rows = statement
         .query_map([], |row| {
             Ok(SessionMeta {
@@ -122,10 +168,11 @@ pub(super) fn list(conn: &Connection) -> Result<Vec<SessionMeta>, String> {
                 updated_at: from_sql_timestamp(row.get::<_, i64>(4)?),
             })
         })
-        .map_err(|_| "无法读取会话列表".to_string())?;
+        .map_err(|_| ui_err("无法读取会话列表", "Could not read the session list"))?;
     let mut sessions = Vec::new();
     for row in rows {
-        sessions.push(row.map_err(|_| "无法读取会话列表".to_string())?);
+        sessions
+            .push(row.map_err(|_| ui_err("无法读取会话列表", "Could not read the session list"))?);
     }
     Ok(sessions)
 }
@@ -136,15 +183,16 @@ pub(super) fn all(conn: &Connection) -> Result<Vec<ChatSessionData>, String> {
             "SELECT id, payload FROM sessions",
             " WHERE deleted_at = 0 ORDER BY updated_at DESC, id DESC"
         ))
-        .map_err(|_| "无法读取会话历史".to_string())?;
+        .map_err(|_| ui_err("无法读取会话历史", "Could not read the session history"))?;
     let rows = statement
         .query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })
-        .map_err(|_| "无法读取会话历史".to_string())?;
+        .map_err(|_| ui_err("无法读取会话历史", "Could not read the session history"))?;
     let mut sessions = Vec::new();
     for row in rows {
-        let (id, payload) = row.map_err(|_| "无法读取会话历史".to_string())?;
+        let (id, payload) =
+            row.map_err(|_| ui_err("无法读取会话历史", "Could not read the session history"))?;
         sessions.push(decode(&id, &payload)?);
     }
     Ok(sessions)
@@ -158,7 +206,7 @@ pub(super) fn get(conn: &Connection, id: &str) -> Result<Option<ChatSessionData>
             |row| row.get(0),
         )
         .optional()
-        .map_err(|_| "无法读取会话".to_string())?;
+        .map_err(|_| ui_err("无法读取会话", "Could not read the session"))?;
     payload.map(|text| decode(id, &text)).transpose()
 }
 
@@ -175,7 +223,12 @@ fn created_at_of(conn: &Connection, id: &str) -> Result<Option<i64>, String> {
         |row| row.get(0),
     )
     .optional()
-    .map_err(|_| "无法读取会话创建时间".to_string())
+    .map_err(|_| {
+        ui_err(
+            "无法读取会话创建时间",
+            "Could not read the session creation time",
+        )
+    })
 }
 
 /// 写入墓碑；`payload` 与内容哈希被清空，既释放空间也避免占用去重索引。
@@ -186,7 +239,7 @@ fn tombstone(conn: &Connection, id: &str, at: u64) -> Result<(), String> {
          WHERE id = ?2",
         params![at, id],
     )
-    .map_err(|_| "无法删除会话".to_string())?;
+    .map_err(|_| ui_err("无法删除会话", "Could not delete the session"))?;
     Ok(())
 }
 
@@ -206,7 +259,12 @@ fn write_session(
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
-            .map_err(|_| "无法读取会话内容索引".to_string())?;
+            .map_err(|_| {
+                ui_err(
+                    "无法读取会话内容索引",
+                    "Could not read the session content index",
+                )
+            })?;
         if let Some((id, created)) = existing {
             session.id = id;
             preserve_earliest_creation(session, from_sql_timestamp(created));
@@ -223,14 +281,20 @@ fn write_session(
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
-            .map_err(|_| "无法读取会话内容索引".to_string())?;
+            .map_err(|_| {
+                ui_err(
+                    "无法读取会话内容索引",
+                    "Could not read the session content index",
+                )
+            })?;
         if let Some((id, created)) = duplicate {
             preserve_earliest_creation(session, from_sql_timestamp(created));
             tombstone(conn, &id, session.updated_at)?;
         }
     }
 
-    let payload = serde_json::to_string(session).map_err(|_| "无法序列化会话".to_string())?;
+    let payload = serde_json::to_string(session)
+        .map_err(|_| ui_err("无法序列化会话", "Could not serialize the session"))?;
     conn.execute(
         "INSERT INTO sessions
              (id, title, action_id, model, created_at, updated_at, content_hash, payload, deleted_at)
@@ -255,7 +319,7 @@ fn write_session(
             payload
         ],
     )
-    .map_err(|_| "无法写入会话".to_string())?;
+    .map_err(|_| ui_err("无法写入会话", "Could not write the session"))?;
     Ok(session.id.clone())
 }
 
@@ -266,12 +330,12 @@ fn trim_history(conn: &Connection, limit: usize, now: u64) -> Result<(), String>
                 "SELECT id FROM sessions WHERE deleted_at = 0",
                 " ORDER BY updated_at DESC, id DESC LIMIT -1 OFFSET ?1"
             ))
-            .map_err(|_| "无法裁剪会话历史".to_string())?;
+            .map_err(|_| ui_err("无法裁剪会话历史", "Could not trim the session history"))?;
         let rows = statement
             .query_map(params![limit as i64], |row| row.get::<_, String>(0))
-            .map_err(|_| "无法裁剪会话历史".to_string())?;
+            .map_err(|_| ui_err("无法裁剪会话历史", "Could not trim the session history"))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| "无法裁剪会话历史".to_string())?
+            .map_err(|_| ui_err("无法裁剪会话历史", "Could not trim the session history"))?
     };
     // 逐条转墓碑：超限淘汰必须传播到远程，否则下次拉取会把它复活。
     for id in evicted {
@@ -283,7 +347,7 @@ fn trim_history(conn: &Connection, limit: usize, now: u64) -> Result<(), String>
         "DELETE FROM sessions WHERE deleted_at > 0 AND deleted_at < ?1",
         params![to_sql_timestamp(cutoff)],
     )
-    .map_err(|_| "无法清理会话墓碑".to_string())?;
+    .map_err(|_| ui_err("无法清理会话墓碑", "Could not clean up session tombstones"))?;
     Ok(())
 }
 
@@ -295,7 +359,7 @@ fn exists(conn: &Connection, id: &str) -> Result<bool, String> {
             |row| row.get(0),
         )
         .optional()
-        .map_err(|_| "无法校验会话".to_string())?;
+        .map_err(|_| ui_err("无法校验会话", "Could not validate the session"))?;
     Ok(found.is_some())
 }
 
@@ -307,16 +371,27 @@ pub(super) fn save(
     limit: usize,
     now: u64,
 ) -> Result<String, String> {
-    let tx = conn
-        .transaction()
-        .map_err(|_| "无法开始会话事务".to_string())?;
+    let tx = conn.transaction().map_err(|_| {
+        ui_err(
+            "无法开始会话事务",
+            "Could not start the session transaction",
+        )
+    })?;
     let canonical = write_session(&tx, session, content_hash)?;
     trim_history(&tx, limit, now)?;
     if !exists(&tx, &canonical)? {
         // 提前返回时事务被丢弃，超限写入不会落盘。
-        return Err("会话未能保留在历史上限内，保存已取消".to_string());
+        return Err(ui_err(
+            "会话未能保留在历史上限内，保存已取消",
+            "Session could not stay within the history limit; save cancelled",
+        ));
     }
-    tx.commit().map_err(|_| "无法提交会话事务".to_string())?;
+    tx.commit().map_err(|_| {
+        ui_err(
+            "无法提交会话事务",
+            "Could not commit the session transaction",
+        )
+    })?;
     Ok(canonical)
 }
 
@@ -328,7 +403,7 @@ pub(super) fn delete(conn: &Connection, id: &str, now: u64) -> Result<(), String
             |row| row.get(0),
         )
         .optional()
-        .map_err(|_| "无法读取会话".to_string())?;
+        .map_err(|_| ui_err("无法读取会话", "Could not read the session"))?;
     if live.is_none() {
         return Ok(());
     }
@@ -339,20 +414,28 @@ pub(super) fn clear(conn: &mut Connection, now: u64) -> Result<(), String> {
     let ids: Vec<String> = {
         let mut statement = conn
             .prepare_cached("SELECT id FROM sessions WHERE deleted_at = 0")
-            .map_err(|_| "无法清空会话历史".to_string())?;
+            .map_err(|_| ui_err("无法清空会话历史", "Could not clear the session history"))?;
         let rows = statement
             .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|_| "无法清空会话历史".to_string())?;
+            .map_err(|_| ui_err("无法清空会话历史", "Could not clear the session history"))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| "无法清空会话历史".to_string())?
+            .map_err(|_| ui_err("无法清空会话历史", "Could not clear the session history"))?
     };
-    let tx = conn
-        .transaction()
-        .map_err(|_| "无法开始会话事务".to_string())?;
+    let tx = conn.transaction().map_err(|_| {
+        ui_err(
+            "无法开始会话事务",
+            "Could not start the session transaction",
+        )
+    })?;
     for id in ids {
         tombstone(&tx, &id, now)?;
     }
-    tx.commit().map_err(|_| "无法提交会话事务".to_string())?;
+    tx.commit().map_err(|_| {
+        ui_err(
+            "无法提交会话事务",
+            "Could not commit the session transaction",
+        )
+    })?;
     Ok(())
 }
 
@@ -363,7 +446,12 @@ pub(super) fn pending(conn: &Connection, since: u64) -> Result<Vec<SyncChange>, 
             "SELECT id, updated_at, deleted_at, payload FROM sessions
              WHERE updated_at > ?1 ORDER BY updated_at ASC, id ASC",
         )
-        .map_err(|_| "无法读取待同步会话".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法读取待同步会话",
+                "Could not read the sessions pending sync",
+            )
+        })?;
     let rows = statement
         .query_map(params![to_sql_timestamp(since)], |row| {
             Ok((
@@ -373,12 +461,21 @@ pub(super) fn pending(conn: &Connection, since: u64) -> Result<Vec<SyncChange>, 
                 row.get::<_, String>(3)?,
             ))
         })
-        .map_err(|_| "无法读取待同步会话".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法读取待同步会话",
+                "Could not read the sessions pending sync",
+            )
+        })?;
 
     let mut changes = Vec::new();
     for row in rows {
-        let (id, updated_at, deleted_at, payload) =
-            row.map_err(|_| "无法读取待同步会话".to_string())?;
+        let (id, updated_at, deleted_at, payload) = row.map_err(|_| {
+            ui_err(
+                "无法读取待同步会话",
+                "Could not read the sessions pending sync",
+            )
+        })?;
         let deleted_at = from_sql_timestamp(deleted_at);
         changes.push(SyncChange {
             session: if deleted_at > 0 {
@@ -402,7 +499,12 @@ fn local_state(conn: &Connection, id: &str) -> Result<Option<(u64, u64)>, String
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
-        .map_err(|_| "无法读取本地会话状态".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法读取本地会话状态",
+                "Could not read the local session state",
+            )
+        })?;
     Ok(row.map(|(updated, deleted)| (from_sql_timestamp(updated), from_sql_timestamp(deleted))))
 }
 
@@ -411,9 +513,12 @@ pub(super) fn apply_remote(
     conn: &mut Connection,
     changes: &[SyncChange],
 ) -> Result<ApplyStats, String> {
-    let tx = conn
-        .transaction()
-        .map_err(|_| "无法开始会话事务".to_string())?;
+    let tx = conn.transaction().map_err(|_| {
+        ui_err(
+            "无法开始会话事务",
+            "Could not start the session transaction",
+        )
+    })?;
     let mut stats = ApplyStats::default();
 
     for change in changes {
@@ -433,7 +538,7 @@ pub(super) fn apply_remote(
                      ON CONFLICT(id) DO NOTHING",
                     params![&change.id, to_sql_timestamp(change.updated_at)],
                 )
-                .map_err(|_| "无法写入会话墓碑".to_string())?;
+                .map_err(|_| ui_err("无法写入会话墓碑", "Could not write the session tombstone"))?;
             if inserted == 0 {
                 tombstone(&tx, &change.id, change.updated_at)?;
             }
@@ -448,7 +553,12 @@ pub(super) fn apply_remote(
         stats.applied += 1;
     }
 
-    tx.commit().map_err(|_| "无法提交会话事务".to_string())?;
+    tx.commit().map_err(|_| {
+        ui_err(
+            "无法提交会话事务",
+            "Could not commit the session transaction",
+        )
+    })?;
     Ok(stats)
 }
 
@@ -460,7 +570,7 @@ pub(super) fn cursor(conn: &Connection, key: &str) -> Result<u64, String> {
             |row| row.get(0),
         )
         .optional()
-        .map_err(|_| "无法读取同步游标".to_string())?;
+        .map_err(|_| ui_err("无法读取同步游标", "Could not read the sync cursor"))?;
     Ok(value.and_then(|text| text.parse::<u64>().ok()).unwrap_or(0))
 }
 
@@ -470,7 +580,7 @@ pub(super) fn set_cursor(conn: &Connection, key: &str, value: u64) -> Result<(),
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         params![key, value.to_string()],
     )
-    .map_err(|_| "无法写入同步游标".to_string())?;
+    .map_err(|_| ui_err("无法写入同步游标", "Could not write the sync cursor"))?;
     Ok(())
 }
 
@@ -482,7 +592,12 @@ pub(super) fn legacy_imported(conn: &Connection) -> Result<bool, String> {
             |row| row.get(0),
         )
         .optional()
-        .map_err(|_| "无法读取会话数据库标记".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法读取会话数据库标记",
+                "Could not read the session database marker",
+            )
+        })?;
     Ok(found.is_some())
 }
 
@@ -500,7 +615,12 @@ pub(super) fn merge_created_at(
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
-        .map_err(|_| "无法读取会话内容索引".to_string())?;
+        .map_err(|_| {
+            ui_err(
+                "无法读取会话内容索引",
+                "Could not read the session content index",
+            )
+        })?;
     let Some((id, payload)) = existing else {
         return Ok(false);
     };
@@ -508,12 +628,13 @@ pub(super) fn merge_created_at(
     let mut stored = decode(&id, &payload)?;
     preserve_earliest_creation(&mut stored, session.created_at);
     // 列与负载必须同步，否则 `all`/`get` 读回的创建时间仍是旧值。
-    let payload = serde_json::to_string(&stored).map_err(|_| "无法序列化会话".to_string())?;
+    let payload = serde_json::to_string(&stored)
+        .map_err(|_| ui_err("无法序列化会话", "Could not serialize the session"))?;
     conn.execute(
         "UPDATE sessions SET created_at = ?1, payload = ?2 WHERE content_hash = ?3",
         params![to_sql_timestamp(stored.created_at), payload, hash],
     )
-    .map_err(|_| "无法合并重复会话".to_string())?;
+    .map_err(|_| ui_err("无法合并重复会话", "Could not merge duplicate sessions"))?;
     Ok(true)
 }
 
@@ -524,9 +645,12 @@ pub(super) fn import(
     limit: usize,
     now: u64,
 ) -> Result<(), String> {
-    let tx = conn
-        .transaction()
-        .map_err(|_| "无法开始会话事务".to_string())?;
+    let tx = conn.transaction().map_err(|_| {
+        ui_err(
+            "无法开始会话事务",
+            "Could not start the session transaction",
+        )
+    })?;
     for session in sessions.iter_mut() {
         let hash = super::content_hash(session);
         if let Some(hash) = hash.as_deref() {
@@ -541,7 +665,17 @@ pub(super) fn import(
         "INSERT OR REPLACE INTO meta (key, value) VALUES ('legacy_jsonl_import', '1')",
         [],
     )
-    .map_err(|_| "无法写入会话数据库标记".to_string())?;
-    tx.commit().map_err(|_| "无法提交会话事务".to_string())?;
+    .map_err(|_| {
+        ui_err(
+            "无法写入会话数据库标记",
+            "Could not write the session database marker",
+        )
+    })?;
+    tx.commit().map_err(|_| {
+        ui_err(
+            "无法提交会话事务",
+            "Could not commit the session transaction",
+        )
+    })?;
     Ok(())
 }

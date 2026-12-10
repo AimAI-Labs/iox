@@ -114,6 +114,11 @@ pub fn can_accept_input(app: &AppHandle) -> bool {
     accepts_input(snapshot(app))
 }
 
+/// 钉住且可见的卡片：划词不打扰它，改走独立弹泡（`bubble_popup`）。
+pub fn pinned_card_visible(app: &AppHandle) -> bool {
+    protected_card(snapshot(app))
+}
+
 /// 输入已被接纳：作废所有待处理的旧关闭，切回气泡态并交给原生命中测试 adapter 显示。
 pub fn present_bubble(app: &AppHandle, cursor: (i32, i32), size: (i32, i32)) {
     HIDE_GENERATION.supersede();

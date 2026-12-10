@@ -11,6 +11,8 @@ interface SelectionEventPayload {
 
 interface UseSelectionEventsProps {
   isPinned: boolean;
+  mode: OverlayMode;
+  visible: boolean;
   onSelectionTriggered: (text: string) => void;
   onFilesSelected: (files: string[], dragId: number, layout: FileMenuLayout) => void;
   onRequestHide: () => void;
@@ -20,6 +22,8 @@ interface UseSelectionEventsProps {
 
 export function useSelectionEvents({
   isPinned,
+  mode,
+  visible,
   onSelectionTriggered,
   onFilesSelected,
   onRequestHide,
@@ -28,9 +32,18 @@ export function useSelectionEvents({
 }: UseSelectionEventsProps) {
   const isPinnedRef = useRef(isPinned);
   isPinnedRef.current = isPinned;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
 
   useEffect(() => {
     const unlistenSelection = listen<SelectionEventPayload>('selection-triggered', (event) => {
+      // 钉住且可见的卡片：划词由独立弹泡窗口承接（bubble_popup），
+      // overlay 不重置工作区、不切换形态，卡片内容零打扰。
+      // 隐藏后的残留 pin 不拦截划词：原生此刻会用 present_bubble 接管本窗口，
+      // 前端必须同样接管，否则旧卡片会被塞进 46px 的气泡尺寸。
+      if (isPinnedRef.current && modeRef.current === 'card' && visibleRef.current) return;
       cancelCloseTimer();
       onSelectionTriggered(event.payload.text);
       // 钉住是跨会话偏好：划词不重置后端 Pin 状态。

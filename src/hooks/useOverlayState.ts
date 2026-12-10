@@ -1,4 +1,5 @@
-import { useReducer, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import type { AppConfig } from '@/types/config';
 import { overlayReducer, initialOverlayState } from '@/state/overlayReducer';
 import { createConversationWorkspace, type ConversationWorkspace } from '@/conversation/workspace';
@@ -31,6 +32,8 @@ export function useOverlayState(config: AppConfig | null) {
     updateWindowSize, executeGracefulHide });
   useSelectionEvents({
     isPinned: state.isPinned,
+    mode: state.mode,
+    visible: state.visible,
     onSelectionTriggered: (text) => {
       stream.handleDetachStream(); workspace.reset(); dispatch({ type: 'SELECTION_TRIGGERED', text });
     },
@@ -39,6 +42,18 @@ export function useOverlayState(config: AppConfig | null) {
     },
     onRequestHide: executeGracefulHide, cancelCloseTimer, updateWindowSize,
   });
+
+  // 独立弹泡（bubble 窗口）选择动作后转发到这里：卡片开新标签执行。
+  // 处理器每次渲染刷新（读取最新配置与服务商），监听只注册一次，避免重注册间隙漏掉事件。
+  const bubbleActionRef = useRef(stream.handleBubbleAction);
+  bubbleActionRef.current = stream.handleBubbleAction;
+  useEffect(() => {
+    const unlisten = listen<{ actionId: string; text: string; mode: 'click' | 'quote' | 'noText' }>(
+      'bubble-action',
+      (event) => { void bubbleActionRef.current(event.payload.actionId, event.payload.text, event.payload.mode); },
+    );
+    return () => { unlisten.then((fn) => fn()); };
+  }, []);
   const chatSessions = useChatSessions({ workspace, actions: config?.actions ?? [],
     onNavigation: stream.handleDetachStream, onNewSession: stream.handleNewChat });
 
