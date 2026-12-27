@@ -1,23 +1,527 @@
 {
-  "version": 1,
   "skills": {
+    "ab-test-analysis": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "21d2f65fbe0681a032c9d4255497f72441ad2bd8394b7c99aeb70ecf5dd0a9ce",
+      "skillPath": "pm-data-analytics/skills/ab-test-analysis/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "analyze-feature-requests": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "a3b02971d7bd1a1cf367f26ca73906ef29ac6f51c1d5f402e93a78133c9c9b55",
+      "skillPath": "pm-product-discovery/skills/analyze-feature-requests/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "ansoff-matrix": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "b814697626df302bc84d8539b8948a2e3673f8cee7dd7edd196bafab0a53b3a3",
+      "skillPath": "pm-product-strategy/skills/ansoff-matrix/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "beachhead-segment": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "e6a7eaff867179409cc22a72de875ec617ad1c1e5a404dd93ed399cba6e506ce",
+      "skillPath": "pm-go-to-market/skills/beachhead-segment/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "brainstorm-experiments-existing": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "b832523e96edb93be3c2b3dc2f515fb062d9037a430f7084bba81e522732c552",
+      "skillPath": "pm-product-discovery/skills/brainstorm-experiments-existing/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "brainstorm-experiments-new": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "6d22d391378499abfd77f038e4b3340ad4d81ea9c9dfafb960939b3c8c35a841",
+      "skillPath": "pm-product-discovery/skills/brainstorm-experiments-new/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "brainstorm-ideas-existing": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "e3dac86f1e56ddc594a3fb987f02571bded91b7a9eb7100ab699d64049a8c74d",
+      "skillPath": "pm-product-discovery/skills/brainstorm-ideas-existing/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "brainstorm-ideas-new": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "8b3d260e138442d0a5dbdb534901d90089a901bf3def191734d24bc17e61acbe",
+      "skillPath": "pm-product-discovery/skills/brainstorm-ideas-new/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "brainstorm-okrs": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "3c7c934a4f47d1718c2b8ec94cd057704729c8267f0abd5e50e004342f9626df",
+      "skillPath": "pm-execution/skills/brainstorm-okrs/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "business-model": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "b15f59099f1a7dfbcc59cf416fd11db5a90ad3f8bc531374675c73a28eaa244a",
+      "skillPath": "pm-product-strategy/skills/business-model/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "code-review": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "8bec93abf7d02e5f44a2eb3a8404afe6147248b0b4094fd45cdb653636dacf42",
+      "skillPath": "pm-ai-shipping/skills/code-review/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "cohort-analysis": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "139393ca62f1be7dfe206e67dfcb1af25bd4ba2eb6cc3e1f3099546d9eaeb407",
+      "skillPath": "pm-data-analytics/skills/cohort-analysis/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "competitive-battlecard": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "b700b926c1bf9035a2a77eed63c8a72e70c1e31f3e2ca93c6d5ae5ee99e8f786",
+      "skillPath": "pm-go-to-market/skills/competitive-battlecard/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "competitor-analysis": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "5479829fa6c96b856f309af5fa3a1f389aedc4374555277f14187ff184d07723",
+      "skillPath": "pm-market-research/skills/competitor-analysis/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "create-prd": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "55e1d723ec9d3e80b738312ed11ef16bfa5f79e56f73b1c71e1a605a92fed800",
+      "skillPath": "pm-execution/skills/create-prd/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "customer-journey-map": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "244a437d0ebc9df232f709686e647e38b19620735e608995d15dd2dac8483bf2",
+      "skillPath": "pm-market-research/skills/customer-journey-map/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "draft-nda": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "5c86fb88173432916a7ad35f47368440c20f5ab3bbcaa21814dc3703cd4cd53d",
+      "skillPath": "pm-toolkit/skills/draft-nda/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "dummy-dataset": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "0f7e9fd4ae4acac83111b965c82b860080e00c0d2aab840160f39354c2041dfe",
+      "skillPath": "pm-execution/skills/dummy-dataset/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "grammar-check": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "84623601c379e9385a43f4fac86c40703b92517b5f15d9d7161b45ccece44c28",
+      "skillPath": "pm-toolkit/skills/grammar-check/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "growth-loops": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "a21f5c4fab7e546de75e33dacea71a087842e3319bd385c668517b653918aa72",
+      "skillPath": "pm-go-to-market/skills/growth-loops/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "gtm-motions": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "f349e329e036f8edc2d6c3fd6a841d75e448e5f8503a38e1d9e67599e5fbdf7c",
+      "skillPath": "pm-go-to-market/skills/gtm-motions/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "gtm-strategy": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "cf0f77c0ff85eb7b08ecd003fddc7287334fa4db355e227a80a6987034dc79ea",
+      "skillPath": "pm-go-to-market/skills/gtm-strategy/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "ideal-customer-profile": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "15f129b660760385f965f043c6e7c500a360fab9e25f3b21ff9f7738ea535993",
+      "skillPath": "pm-go-to-market/skills/ideal-customer-profile/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "identify-assumptions-existing": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "8eabf119166804cc85dc4092742fc80ca3d3fbe4c03ae861987170696b84778d",
+      "skillPath": "pm-product-discovery/skills/identify-assumptions-existing/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "identify-assumptions-new": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "ac1d36b9e672b10f82df63c05f5eb030fb672d559e1286b80d24ad5e4d141083",
+      "skillPath": "pm-product-discovery/skills/identify-assumptions-new/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
     "improve-codebase-architecture": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "5334eba3370c6124922f8819447b42fabd8df8d11008a242083b8527589a8686",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
-      "computedHash": "f74b0bf1be26220dd615523fc1c0562567f9c463d9e9b255d4031345ffb37cd3"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "intended-vs-implemented": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "8a3d6c7ae68bd50998ce2183acc5dd1e91a0b5c31317b29f5483f553925ccf56",
+      "skillPath": "pm-ai-shipping/skills/intended-vs-implemented/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "interview-script": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "6864d3e34f427148b40361790b1cb586893792d62ee7b08d8438bf0cb8a6c6eb",
+      "skillPath": "pm-product-discovery/skills/interview-script/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "job-stories": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "8ecd8d3e5bd5a664b6d064c1755f2049202998add2232b568ad2c43e14e90f00",
+      "skillPath": "pm-execution/skills/job-stories/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
     },
     "landing-page-design": {
-      "source": "elayadesign/ai-design-skills",
-      "sourceType": "github",
+      "computedHash": "98fa8463d5fc56f969d52f24512366d66655271080cb67b43ca0790d8e951bc6",
       "skillPath": "skills/landing-page-design/SKILL.md",
-      "computedHash": "c4f760690439298d9ef3238534919ee3fd558a3345c414ff6c7e7acacd973a08"
+      "source": "elayadesign/ai-design-skills",
+      "sourceType": "github"
+    },
+    "lean-canvas": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "e73ff36af8ba0823714d585e9c84ba4a0fdc5a07c9f7b0a50b2047b51e830f6a",
+      "skillPath": "pm-product-strategy/skills/lean-canvas/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "live-polls": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "902e50a676855801b30c1215aa5cece04729234c93edad5f28149f7d066ef267",
+      "skillPath": "pm-execution/skills/live-polls/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "live-qa": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "81a340243d52775f6ec59f19d3b83faba7f70d5aacc35c1fe1f020a322779546",
+      "skillPath": "pm-execution/skills/live-qa/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "market-segments": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "8f2af6c2d567bf957747e398332ae39be9c36a3ea85019a0ca7b6940d72b55b2",
+      "skillPath": "pm-market-research/skills/market-segments/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "market-sizing": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "d00779c11d5b32692203717d40fd8abd42b2d302756d6590317ec6d93d6402a5",
+      "skillPath": "pm-market-research/skills/market-sizing/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "marketing-ideas": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "ef6ffa135c54e6826c4f0cc47e9ff06bbbb329fa039ed2f5e616b091e057435f",
+      "skillPath": "pm-marketing-growth/skills/marketing-ideas/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "metrics-dashboard": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "08c8fd53634944377a76509fe92423248b0a9f78eef90a82c1c283539e2722ae",
+      "skillPath": "pm-product-discovery/skills/metrics-dashboard/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "monetization-strategy": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "43e0977d6be6a3bc26aa1e5210a8470f5f572e9f262fe03d56acf5d82b1aa409",
+      "skillPath": "pm-product-strategy/skills/monetization-strategy/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "north-star-metric": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "060730dd844b2ec9c7f9ba0983f2253c786721907361ae2ed98d98caa204dd95",
+      "skillPath": "pm-marketing-growth/skills/north-star-metric/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "opportunity-solution-tree": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "f4b57c8da92a9d92b52e6f30221d3dbe41ddcf84bee59be5674b3620f538b5c3",
+      "skillPath": "pm-product-discovery/skills/opportunity-solution-tree/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "outcome-roadmap": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "3ea916cdb2bd8bdad8968f31179ae947dd7909f838298b17da9684c76c5570c5",
+      "skillPath": "pm-execution/skills/outcome-roadmap/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "pestle-analysis": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "785156f75fbe9dca2b8eb6337d72261016ef9889a164c401dd8bbe35f98299e9",
+      "skillPath": "pm-product-strategy/skills/pestle-analysis/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "porters-five-forces": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "a530dfdf755a141f2ff0e046a35f50a0569906e4d9a81e4e7c7822a8db74290b",
+      "skillPath": "pm-product-strategy/skills/porters-five-forces/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "positioning-ideas": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "dfe283265483f3e64d3024366fe16aa84cee2b5dce63bc1e59c5582d133c6c70",
+      "skillPath": "pm-marketing-growth/skills/positioning-ideas/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "pre-mortem": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "cbf0a927c174b51481d8215b263ad4ddc22679ff2c30abd7cd754223ca04cea3",
+      "skillPath": "pm-execution/skills/pre-mortem/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "pricing-strategy": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "c9e61f2daad5db7eaf5c290e3a8bbc776a977ca31fd6c8061791080071f74dfe",
+      "skillPath": "pm-product-strategy/skills/pricing-strategy/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "prioritization-frameworks": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "9a7522edc87318152be2ce3a001b6ae9c7b0f964a119d643729605de4ef82db0",
+      "skillPath": "pm-execution/skills/prioritization-frameworks/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "prioritize-assumptions": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "6652b661d0fdd86f29b09906ff7c5acc0ea3e1fc374e74cd865663a8f34aecef",
+      "skillPath": "pm-product-discovery/skills/prioritize-assumptions/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "prioritize-features": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "c038f2aa4796a09428acd6decdbf994caf5f8f32ebe4f0f5695fa0fa3e11669d",
+      "skillPath": "pm-product-discovery/skills/prioritize-features/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "privacy-policy": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "3e98f370360b703c898bf80f34101c89a82522dc325f74cfb500873dbaedd676",
+      "skillPath": "pm-toolkit/skills/privacy-policy/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "product-name": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "6852a262245f9f2d94e14db8b130b2e17a758c50be6a89f6427e20f38d6a47a4",
+      "skillPath": "pm-marketing-growth/skills/product-name/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "product-strategy": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "d8d352882a4c12f98b0457ac1117bc4277b8356168778b251aa9e3698ca288c4",
+      "skillPath": "pm-product-strategy/skills/product-strategy/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "product-vision": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "43923982e57d9db17cdf5174341531dd97e9d1b8a03a72c12d3dc6cf9be60e66",
+      "skillPath": "pm-product-strategy/skills/product-vision/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "release-notes": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "e54a6ec703f1442a5c2593fdf846ad58c235dfced3fe15c563de77ea16645b76",
+      "skillPath": "pm-execution/skills/release-notes/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "retro": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "246d9640945ecab627fa287f36c1a82e82d0bb20a5926fab061979c273bbc37f",
+      "skillPath": "pm-execution/skills/retro/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "review-resume": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "b8cb1e845369a2da282dea352a383104f55de84a7b8183bea27225edf82c7991",
+      "skillPath": "pm-toolkit/skills/review-resume/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
     },
     "scroll-world": {
-      "source": "oso95/scroll-world",
-      "sourceType": "github",
+      "computedHash": "ca5e49b821f551c037255c106d807f4ae792da2344a8e18e49a3925f650621d9",
       "skillPath": "skills/scroll-world/SKILL.md",
-      "computedHash": "07ad6d6bad1e154a271e7bf1ef582b4e56c892caba56aff2674e761dc34c6859"
+      "source": "oso95/scroll-world",
+      "sourceType": "github"
+    },
+    "sentiment-analysis": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "53d52075ac2efa7407ca2627cd68d1df9f81acdfcbb5bb2425284e8924a3e9bc",
+      "skillPath": "pm-market-research/skills/sentiment-analysis/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "shipping-artifacts": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "9c638d20b7884242d2b0d282d30d9d6e87c9b62efe9222fa5d5b9c53c51f4635",
+      "skillPath": "pm-ai-shipping/skills/shipping-artifacts/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "sprint-plan": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "1d2df105cb711d945cc65e362eb70e37a2e9642162186ccf103734e9ee578e27",
+      "skillPath": "pm-execution/skills/sprint-plan/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "sql-queries": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "4432022ceeeaccebd74f8910528638c8361f7f3baa9daff3bfd2b4287cc19906",
+      "skillPath": "pm-data-analytics/skills/sql-queries/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "stakeholder-map": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "508bb33506d7ec364443496700c9841a081fd2f374da86028435ec84c45d9371",
+      "skillPath": "pm-execution/skills/stakeholder-map/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "startup-canvas": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "b5dc318787ebfcdb761a4b0b3050ec3de64dff449c727fb92ef49ba2b18347c4",
+      "skillPath": "pm-product-strategy/skills/startup-canvas/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "strategy-red-team": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "742a0e6920369724de93153157694658df3721eb16ae4c495b8ac11d1c300a39",
+      "skillPath": "pm-execution/skills/strategy-red-team/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "summarize-interview": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "a1cae63a085419b0721e668f53cb1354d67cf04b8a7298322a307881d614f882",
+      "skillPath": "pm-product-discovery/skills/summarize-interview/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "summarize-meeting": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "ccfc9a305c39e65639459ba2131e595658de7ea8678cf8d1df025a4d3ec8d79f",
+      "skillPath": "pm-execution/skills/summarize-meeting/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "survey-design": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "8e0d31efe39865933e0ebcd52deb69e8b9ac25b606020c8c8d14e5bee4972a75",
+      "skillPath": "pm-market-research/skills/survey-design/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "swot-analysis": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "ca08b852866412a8453f19c475ce6dcd717a821f321796ee8d196ea5ba846fc8",
+      "skillPath": "pm-product-strategy/skills/swot-analysis/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "test-scenarios": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "9956e516c1e40544b7d8d14c5d1d3dfc5c8995f579a36d700f44eafd6b6a535b",
+      "skillPath": "pm-execution/skills/test-scenarios/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "user-personas": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "f88bad90c490590996efec240c4aaa4a7d85f6021490d68a3d1f8c560cf8d407",
+      "skillPath": "pm-market-research/skills/user-personas/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "user-segmentation": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "393e10932064d2371b64a21352aba039821a12664498837c0fb5b755c7a2ed68",
+      "skillPath": "pm-market-research/skills/user-segmentation/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "user-stories": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "6459465d5eaa1d61b5af3b20e97545a480c0c2bd05023e7bb1b88049886b92ad",
+      "skillPath": "pm-execution/skills/user-stories/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "value-prop-statements": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "eb20cb18d255797f48077bfd4b25a98f63b189fcac4510fd497c44bf9cc51235",
+      "skillPath": "pm-marketing-growth/skills/value-prop-statements/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "value-proposition": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "38eaa090dff0b9103d708fe1d00d4cc21910e18ae06a0f4e7b39089e7c608a61",
+      "skillPath": "pm-product-strategy/skills/value-proposition/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "wwas": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "82323c177079a3c8518583a1b56a3dc4ecc57b13cfc50bbc6539dea70a4fd9fe",
+      "skillPath": "pm-execution/skills/wwas/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
