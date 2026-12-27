@@ -62,12 +62,23 @@ pub fn build_standard_injection_script(
     const maxAttempts = 60; // 60 * 200ms = 12s
 
     function findInput() {{
-        // 优先使用指定的选择器
+        let firstCustomMatch = null;
+        // 优先使用指定的选择器，跳过隐藏或不可写的元素
         if (inputSel) {{
             try {{
-                const el = document.querySelector(inputSel);
-                if (el && el.offsetParent !== null) return el;
-                if (el) return el;
+                const matches = Array.from(document.querySelectorAll(inputSel));
+                for (const el of matches) {{
+                    if (!firstCustomMatch) firstCustomMatch = el;
+                    if (
+                        el.offsetParent !== null
+                        && !el.disabled
+                        && !el.readOnly
+                        && el.getAttribute('contenteditable') !== 'false'
+                        && el.getAttribute('aria-disabled') !== 'true'
+                    ) {{
+                        return el;
+                    }}
+                }}
             }} catch (_) {{}}
         }}
 
@@ -79,15 +90,35 @@ pub fn build_standard_injection_script(
             }}
         }}
 
-        // 查找可见的富文本 (包含 Slate.js, ProseMirror, contenteditable)
-        const editables = Array.from(document.querySelectorAll('div[data-slate-editor="true"], div[contenteditable="true"], [contenteditable="true"], div#prompt-textarea'));
+        // 查找可见的富文本 (包含 Slate.js, ProseMirror, contenteditable, role="textbox")
+        const editables = Array.from(document.querySelectorAll('div[data-slate-editor="true"], div[contenteditable="true"], [contenteditable="true"], div#prompt-textarea, [role="textbox"]:not(input):not(textarea)'));
         for (const ed of editables) {{
-            if (ed.offsetParent !== null && ed.getAttribute('contenteditable') !== 'false') {{
+            if (
+                ed.offsetParent !== null
+                && ed.getAttribute('contenteditable') !== 'false'
+                && ed.getAttribute('aria-disabled') !== 'true'
+            ) {{
                 return ed;
             }}
         }}
 
-        return document.querySelector('div[data-slate-editor="true"], textarea, div[contenteditable="true"], [contenteditable="true"], div#prompt-textarea');
+        // 安全回退：查找可见且可写的单行文本/搜索输入框
+        const allowedInputTypes = new Set(['', 'text', 'search', 'url']);
+        const inputs = Array.from(document.querySelectorAll('input[type="search"], input[type="text"], input:not([type]), input[role="textbox"], input[role="searchbox"]'));
+        for (const inp of inputs) {{
+            const inputType = (inp.getAttribute('type') || '').toLowerCase();
+            if (!allowedInputTypes.has(inputType)) continue;
+            if (
+                inp.offsetParent !== null
+                && !inp.disabled
+                && !inp.readOnly
+                && inp.getAttribute('aria-disabled') !== 'true'
+            ) {{
+                return inp;
+            }}
+        }}
+
+        return firstCustomMatch || document.querySelector('div[data-slate-editor="true"], textarea, div[contenteditable="true"], [contenteditable="true"], div#prompt-textarea, [role="textbox"]');
     }}
 
     function setCursorToEnd(el) {{
@@ -432,3 +463,24 @@ pub const STANDARD_SUBMIT_LOGIC: &str = r#"
 
     setTimeout(trySubmit, 150);
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standard_script_includes_textbox_and_safe_input_fallback() {
+        let script = build_standard_injection_script(
+            "hello",
+            "textarea, [role='textbox']",
+            None,
+            false,
+            HYBRID_INJECTION,
+            None,
+        );
+        assert!(script.contains("[role=\"textbox\"]:not(input):not(textarea)"));
+        assert!(script.contains("allowedInputTypes = new Set(['', 'text', 'search', 'url'])"));
+        assert!(script.contains("input[type=\"search\"], input[type=\"text\"], input:not([type]), input[role=\"textbox\"], input[role=\"searchbox\"]"));
+        assert!(script.contains("firstCustomMatch"));
+    }
+}

@@ -25,7 +25,7 @@ impl VendorAdapter for GenericAdapter {
     }
 
     fn default_input_selector(&self) -> &'static str {
-        "textarea, div[contenteditable='true'], [contenteditable='true']"
+        "textarea, div[contenteditable='true'], [contenteditable='true'], [role='textbox']"
     }
 
     fn default_submit_selector(&self) -> Option<&'static str> {
@@ -72,6 +72,8 @@ mod tests {
         let adapter = GenericAdapter::new();
         let script = adapter.build_injection_script("Generic test", None, None, true);
         assert!(script.contains("Generic test"));
-        assert!(script.contains("textarea, div[contenteditable='true'], [contenteditable='true']"));
+        assert!(script.contains(
+            "textarea, div[contenteditable='true'], [contenteditable='true'], [role='textbox']"
+        ));
     }
 }
