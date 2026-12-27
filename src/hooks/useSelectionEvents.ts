@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { OverlayMode } from '@/state/overlayReducer';
 import type { FileMenuLayout } from '@/lib/file-drop';
 
@@ -22,7 +23,7 @@ export function useSelectionEvents(props: UseSelectionEventsProps) {
   latest.current = props;
 
   useEffect(() => {
-    const unlistenSelection = listen<SelectionEventPayload>('selection-triggered', (event) => {
+    const unlistenSelection = getCurrentWebviewWindow().listen<SelectionEventPayload>('selection-triggered', (event) => {
       // Native routing sends pinned selections only to the separate popup.
       const { cancelCloseTimer, onSelectionTriggered, updateWindowSize } = latest.current;
       cancelCloseTimer();

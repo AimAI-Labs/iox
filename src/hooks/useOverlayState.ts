@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
-import { listen } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type { AppConfig } from '@/types/config';
 import { overlayReducer, initialOverlayState } from '@/state/overlayReducer';
 import { createConversationWorkspace, type ConversationWorkspace } from '@/conversation/workspace';
@@ -46,7 +46,7 @@ export function useOverlayState(config: AppConfig | null) {
   bubbleActionRef.current = state.isPinned && state.mode === 'card' && state.visible && !state.isClosing
     ? stream.handleBubbleAction : null;
   useEffect(() => {
-    const unlisten = listen<{ actionId: string; text: string; mode: 'click' | 'quote' | 'noText' }>(
+    const unlisten = getCurrentWebviewWindow().listen<{ actionId: string; text: string; mode: 'click' | 'quote' | 'noText' }>(
       'bubble-action',
       (event) => { void bubbleActionRef.current?.(event.payload.actionId, event.payload.text, event.payload.mode); },
     );

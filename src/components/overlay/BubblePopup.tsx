@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { emitTo, listen } from '@tauri-apps/api/event';
+import { emitTo } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { invoke } from '@tauri-apps/api/core';
 import { BubbleBar } from '@/components/overlay/BubbleBar';
 import type { AppConfig } from '@/types/config';
@@ -19,7 +20,7 @@ export function BubblePopup({ config }: { config: AppConfig }) {
   const [selection, setSelection] = useState<SelectionPayload | null>(null);
 
   useEffect(() => {
-    const unlisten = listen<SelectionPayload>('selection-triggered', (event) => {
+    const unlisten = getCurrentWebviewWindow().listen<SelectionPayload>('selection-triggered', (event) => {
       setSelection(event.payload);
     });
     return () => { unlisten.then((fn) => fn()); };
