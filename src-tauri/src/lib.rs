@@ -41,6 +41,7 @@ struct TauriConfigPublisher {
 
 impl config::ConfigPublisher for TauriConfigPublisher {
     fn publish(&self, previous: &AppConfig, current: &AppConfig) {
+        config::publish_ui_lang(current);
         web_shortcuts::configure(current.general.web_new_chat_key);
         let _ = self.app.emit("config_updated", current);
         window_manager::apply_config_effects(&self.app, previous, current);
@@ -785,6 +786,7 @@ pub fn run() {
                 app: handle.clone(),
             }));
             let initial_config = config.snapshot();
+            config::publish_ui_lang(&initial_config);
             web_shortcuts::configure(initial_config.general.web_new_chat_key);
             app.manage(AppState {
                 config,

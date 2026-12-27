@@ -189,7 +189,7 @@ impl WebNewChatKey {
 static UI_LANG: AtomicU8 = AtomicU8::new(1);
 
 /// 依据已提交配置刷新界面语言原子投影，与 `config_updated` 广播同一提交顺序。
-fn publish_ui_lang(config: &AppConfig) {
+pub(crate) fn publish_ui_lang(config: &AppConfig) {
     let code = match resolve_language(&config.general.language) {
         "zh" => 0,
         _ => 1,
@@ -1291,7 +1291,6 @@ impl ConfigStore {
     fn at(path: PathBuf, publisher: Box<dyn ConfigPublisher>) -> Self {
         let file = ConfigFile::new(path);
         let config = file.load();
-        publish_ui_lang(&config);
         Self {
             file,
             state: Mutex::new(config),
@@ -1326,7 +1325,6 @@ impl ConfigStore {
 
         self.file.save(&next)?;
         *state = next.clone();
-        publish_ui_lang(&next);
         self.publisher.publish(&previous, &next);
         Ok(next)
     }
