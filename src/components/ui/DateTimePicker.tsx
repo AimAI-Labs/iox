@@ -28,7 +28,7 @@ interface PanelPosition {
   placement: Placement;
 }
 
-const triggerClass = 'flex h-8 w-full items-center justify-between gap-1 rounded-lg border border-input/80 bg-background/50 px-2.5 py-1 text-xs text-foreground shadow-none transition-all duration-150 outline-none hover:bg-accent/40 hover:border-input active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50';
+const triggerClass = 'flex h-8 w-full items-center justify-between gap-1 rounded-lg border border-input/80 bg-background/50 px-2.5 py-1 text-xs text-foreground shadow-none transition-colors duration-150 outline-none hover:bg-accent/40 hover:border-input disabled:cursor-not-allowed disabled:opacity-50';
 const triggerOpenClass = 'ring-1.5 ring-primary border-primary bg-background/80';
 const panelClass = 'fixed z-[99999] overflow-y-auto rounded-lg border border-border/80 bg-popover/95 dark:bg-zinc-900/95 backdrop-blur-2xl shadow-2xl';
 const panelEnterClass = 'animate-in fade-in-0 zoom-in-95 duration-150';

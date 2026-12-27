@@ -188,8 +188,8 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
           disabled={disabled}
           onClick={toggleOpen}
           className={cn(
-            "flex h-8 w-full items-center justify-between rounded-lg border border-input/80 bg-background/50 px-2.5 py-1 text-xs text-foreground shadow-none transition-all duration-150 outline-none",
-            "hover:bg-accent/40 hover:border-input active:scale-[0.99]",
+            "flex h-8 w-full items-center justify-between rounded-lg border border-input/80 bg-background/50 px-2.5 py-1 text-xs text-foreground shadow-none transition-colors duration-150 outline-none",
+            "hover:bg-accent/40 hover:border-input",
             isOpen && "ring-1.5 ring-primary border-primary bg-background/80",
             disabled && "cursor-not-allowed opacity-50",
             className
