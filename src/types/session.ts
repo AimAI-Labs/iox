@@ -80,7 +80,8 @@ export interface ContextUsage {
   historyTokens: number;
   draftTokens: number;
   usedTurns: number;
-  maxTurns: number;
+  /** 上下文轮数上限；`null` 表示不限制，携带全部历史。 */
+  maxTurns: number | null;
 }
 
 export interface ChatSessionData {

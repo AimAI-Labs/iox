@@ -38,7 +38,7 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
       if (tab.generation) finish(tab.generation.id, { canceled: true });
     }
   }
-  function start(c: Conversation, kind: ConversationTurn['kind'], prompt: string, preceding: ConversationTurn[], maxTurns: number, navigated = true): GenerationPlan {
+  function start(c: Conversation, kind: ConversationTurn['kind'], prompt: string, preceding: ConversationTurn[], maxTurns: number | null, navigated = true): GenerationPlan {
     const turn: ConversationTurn = { id: createId(), kind, prompt, answer: '', model: c.selectedModel,
       providerId: c.action.providerId, status: 'streaming' };
     const generation = { id: createId(), turnId: turn.id, startedAt: now() };
@@ -164,12 +164,12 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
       const c = snapshot.active; if (c && ['quick', 'low', 'deep', 'max'].includes(mode) && c.thinkingMode !== mode) changed(c, { thinkingMode: mode });
     },
     reportError(error: string | null) { const c = snapshot.active; if (c && c.error !== error) replace({ ...c, error }); },
-    followUp(prompt: string, maxTurns: number): GenerationPlan | null {
+    followUp(prompt: string, maxTurns: number | null): GenerationPlan | null {
       if (!snapshot.active || !prompt.trim() || !snapshot.active.selectedModel.trim()) return null;
       stop(); const c = snapshot.active!;
       return start(c, 'followUp', prompt, c.turns, maxTurns);
     },
-    edit(index: number, prompt: string, maxTurns: number): GenerationPlan | null {
+    edit(index: number, prompt: string, maxTurns: number | null): GenerationPlan | null {
       const c = snapshot.active;
       if (!c || c.generation || !prompt.trim() || !c.selectedModel.trim() || !Number.isInteger(index) || index < 0 || index >= c.turns.length) return null;
       if (c.turns[index].kind === 'selection' && (!c.selectedText || !c.turns[index].prompt)) return null;
@@ -186,7 +186,7 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
       if (!c || c.editSelectionId === undefined) return;
       replace({ ...c, editSelectionId: undefined });
     },
-    regenerate(maxTurns: number): GenerationPlan | null {
+    regenerate(maxTurns: number | null): GenerationPlan | null {
       if (!snapshot.active || !snapshot.active.turns.length || !snapshot.active.selectedModel.trim()) return null;
       stop(); const c = snapshot.active!;
       const last = c.turns[c.turns.length - 1]; return start(c, last.kind, last.prompt, c.turns.slice(0, -1), maxTurns);

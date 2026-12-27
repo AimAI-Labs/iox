@@ -12,9 +12,15 @@ export function ContextMeter({ usage, isZh }: { usage: ContextUsage; isZh: boole
   const open = anchorRect !== null;
   const labels = translations[isZh ? 'zh' : 'en'].card.contextMeter;
   const { estimatedTokens, selectionTokens, historyTokens, draftTokens, usedTurns, maxTurns } = usage;
-  const progress = maxTurns > 0 ? Math.min(1, Math.max(0, usedTurns / maxTurns)) : 0;
+  const isUnlimited = maxTurns === null;
+  const progress = isUnlimited
+    ? (usedTurns > 0 ? 1 : 0)
+    : maxTurns > 0
+      ? Math.min(1, Math.max(0, usedTurns / maxTurns))
+      : 0;
   const format = (value: number) => value.toLocaleString(isZh ? 'zh-CN' : 'en-US');
-  const turnsLabel = `${format(usedTurns)} / ${format(maxTurns)}`;
+  const turnsLabel = isUnlimited ? `${format(usedTurns)} / ∞` : `${format(usedTurns)} / ${format(maxTurns)}`;
+  const ringCount = usedTurns > 99 ? '99+' : String(usedTurns);
   const rows = [
     { label: labels.selection, value: selectionTokens, color: 'var(--context-selection)' },
     { label: labels.history, value: historyTokens, color: 'var(--context-history)' },
@@ -82,8 +88,11 @@ export function ContextMeter({ usage, isZh }: { usage: ContextUsage; isZh: boole
             transform="rotate(-90 14 14)"
             className="context-meter-fill"
           />
-          <text x="14" y="14" dy=".35em" textAnchor="middle" fill="currentColor" className="context-meter-count">
-            {usedTurns}
+          <text
+            x="14" y="14" dy=".35em" textAnchor="middle" fill="currentColor"
+            className={usedTurns > 99 ? 'context-meter-count context-meter-count-compact' : 'context-meter-count'}
+          >
+            {ringCount}
           </text>
         </svg>
       </button>
@@ -115,19 +124,25 @@ export function ContextMeter({ usage, isZh }: { usage: ContextUsage; isZh: boole
                 <span className="context-usage-history-label"><Layers size={14} aria-hidden="true" />{labels.turns}</span>
                 <strong className="context-usage-turns">{turnsLabel} <span>{labels.turnUnit}</span></strong>
               </div>
-              <div
-                role="progressbar" aria-label={labels.turns}
-                aria-valuenow={usedTurns} aria-valuemin={0} aria-valuemax={maxTurns}
-                aria-valuetext={maxTurns > 0 ? `${turnsLabel} ${labels.turnUnit}` : labels.disabled}
-                className="context-usage-progress"
-              >
-                <span style={{ transform: `scaleX(${progress})` }} />
-              </div>
-              <div className="context-usage-legend">
-                <span><i className="context-usage-swatch context-usage-retained" />{labels.retained}</span>
-                <span><i className="context-usage-swatch context-usage-available" />{labels.available}</span>
-              </div>
-              {maxTurns === 0 && <p className="context-usage-disabled">{labels.disabled}</p>}
+              {isUnlimited ? (
+                <p className="context-usage-disabled">{labels.unlimited}</p>
+              ) : (
+                <>
+                  <div
+                    role="progressbar" aria-label={labels.turns}
+                    aria-valuenow={usedTurns} aria-valuemin={0} aria-valuemax={maxTurns}
+                    aria-valuetext={maxTurns > 0 ? `${turnsLabel} ${labels.turnUnit}` : labels.disabled}
+                    className="context-usage-progress"
+                  >
+                    <span style={{ transform: `scaleX(${progress})` }} />
+                  </div>
+                  <div className="context-usage-legend">
+                    <span><i className="context-usage-swatch context-usage-retained" />{labels.retained}</span>
+                    <span><i className="context-usage-swatch context-usage-available" />{labels.available}</span>
+                  </div>
+                  {maxTurns === 0 && <p className="context-usage-disabled">{labels.disabled}</p>}
+                </>
+              )}
             </div>
 
             <p className="context-usage-note">{labels.note}</p>

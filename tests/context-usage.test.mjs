@@ -55,3 +55,21 @@ test('a prompt containing the legacy marker literal stays a single turn', () => 
   const single = conversation({ turns: [turn({ prompt: literal, answer: 'answer' })] });
   assert.equal(contextUsage(single, '', 5).usedTurns, 1);
 });
+
+test('unlimited and large finite limits retain all turns beyond 10', () => {
+  const turns = Array.from({ length: 15 }, (_, index) =>
+    turn({ id: `t-${index}`, prompt: `q-${index}`, answer: `a-${index}` })
+  );
+  const full = conversation({ turns });
+
+  const unlimited = contextUsage(full, '', null);
+  assert.equal(unlimited.usedTurns, 15);
+  assert.equal(unlimited.maxTurns, null);
+  assert.ok(unlimited.historyTokens > contextUsage(full, '', 10).historyTokens);
+  assert.equal(unlimited.estimatedTokens, unlimited.selectionTokens + unlimited.historyTokens + unlimited.draftTokens);
+
+  const large = contextUsage(full, '', 20);
+  assert.equal(large.usedTurns, 15);
+  assert.equal(large.maxTurns, 20);
+  assert.equal(large.historyTokens, unlimited.historyTokens);
+});

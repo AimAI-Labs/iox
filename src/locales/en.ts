@@ -118,6 +118,7 @@ export const en: TranslationTree = {
       retained: 'Retained',
       available: 'Available turns',
       disabled: 'History context is disabled',
+      unlimited: 'Unlimited turns: all previous turns are included',
       note: 'Tokens are estimated from text, excluding prompt templates. The ring shows retained history turns.',
     },
     inputPlaceholder: 'Type a follow-up...',

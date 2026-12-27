@@ -116,6 +116,7 @@ export const zh = {
       retained: '已保留',
       available: '可用轮数',
       disabled: '已关闭历史上下文',
+      unlimited: '不限制轮数，追问时携带全部前序对话',
       note: 'Token 按文本长度估算，不含提示词模板；圆环表示保留的历史轮数。',
     },
     inputPlaceholder: '输入追问内容...',

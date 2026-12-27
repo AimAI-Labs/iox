@@ -11,10 +11,11 @@ document.documentElement.dataset.uiStyle = params.get('style') ?? 'classic';
 function Fixture() {
   const [usedTurns, setUsedTurns] = useState(3);
   const [escapes, setEscapes] = useState(0);
-  const maxTurns = params.has('disabled') ? 0 : 5;
+  const isUnlimited = params.has('unlimited');
+  const maxTurns = isUnlimited ? null : params.has('disabled') ? 0 : 5;
   const usage = {
     estimatedTokens: 57712, selectionTokens: 6514, historyTokens: 50432, draftTokens: 766,
-    usedTurns: Math.min(usedTurns, maxTurns), maxTurns,
+    usedTurns: maxTurns === null ? usedTurns : Math.min(usedTurns, maxTurns), maxTurns,
   };
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {

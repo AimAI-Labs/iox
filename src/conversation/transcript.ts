@@ -9,20 +9,24 @@ export function compatibilityTranscript(conversation: Pick<Conversation, 'turns'
   return encodeLegacyTranscript(conversation.turns);
 }
 
-export function historyContext(turns: ConversationTurn[], maxTurns: number): string {
-  if (maxTurns <= 0) return '';
-  return turns.slice(-Math.floor(maxTurns)).map((turn) => `用户：\n${turn.prompt}\n\n助手：\n${turn.answer}`).join('\n\n');
+export function historyContext(turns: ConversationTurn[], maxTurns: number | null): string {
+  if (maxTurns !== null && maxTurns <= 0) return '';
+  const retained = maxTurns === null ? turns : turns.slice(-Math.floor(maxTurns));
+  return retained.map((turn) => `用户：\n${turn.prompt}\n\n助手：\n${turn.answer}`).join('\n\n');
 }
 
-export function contextUsage(conversation: Conversation, draft: string, maxTurns: number): ContextUsage {
+export function contextUsage(conversation: Conversation, draft: string, maxTurns: number | null): ContextUsage {
   const history = historyContext(conversation.turns, maxTurns);
   const selectionTokens = estimateTokens(conversation.selectedText);
   const historyTokens = estimateTokens(history);
   const draftTokens = estimateTokens(draft.trim());
+  const usedTurns = maxTurns === null
+    ? conversation.turns.length
+    : Math.max(0, Math.min(conversation.turns.length, Math.floor(maxTurns)));
   return {
     estimatedTokens: selectionTokens + historyTokens + draftTokens,
     selectionTokens, historyTokens, draftTokens,
-    usedTurns: Math.max(0, Math.min(conversation.turns.length, Math.floor(maxTurns))),
+    usedTurns,
     maxTurns,
   };
 }
@@ -95,7 +99,7 @@ export function decodeSession(session: ChatSessionData, actions: ActionConfig[],
   return { title: session.title, selectedText: session.selectedText, action, selectedModel: session.model, thinkingMode: 'quick' as const, turns };
 }
 
-export function generationText(conversation: Conversation, turn: ConversationTurn, preceding: ConversationTurn[], maxTurns: number): string {
+export function generationText(conversation: Conversation, turn: ConversationTurn, preceding: ConversationTurn[], maxTurns: number | null): string {
   return turn.kind === 'selection' ? turn.prompt
     : buildFollowUpPrompt(historyContext(preceding, maxTurns), conversation.selectedText, turn.prompt, conversation.action.actionType === 'edit');
 }

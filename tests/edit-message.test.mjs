@@ -91,3 +91,21 @@ test('a failed resend retains the edited message and reports the failure', async
   assert.equal(updates.isLoading, false);
   assert.match(updates.error, /request failed/);
 });
+
+test('unlimited context includes full history even when numeric contextTurns is 0', async () => {
+  const { hook, calls } = setup({
+    config: { apiCard: { contextTurns: 0, unlimitedContextTurns: true }, providers: [] },
+  });
+  await hook.handleEditMessage(2, 'new latest');
+  assert.ok(calls[0].args.text.includes('first answer'));
+  assert.ok(calls[0].args.text.includes('old answer'));
+});
+
+test('large finite contextTurns retains preceding history without a 10-turn cap', async () => {
+  const { hook, calls } = setup({
+    config: { apiCard: { contextTurns: 25, unlimitedContextTurns: false }, providers: [] },
+  });
+  await hook.handleEditMessage(2, 'new latest');
+  assert.ok(calls[0].args.text.includes('first answer'));
+  assert.ok(calls[0].args.text.includes('old answer'));
+});

@@ -110,6 +110,7 @@
 .context-meter-track { stroke: var(--line-strong); }
 .context-meter-fill { stroke: var(--context-retained); }
 .context-meter-count { font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.context-meter-count-compact { font-size: 8px; }
 
 .context-usage-popover {
   width: 296px;

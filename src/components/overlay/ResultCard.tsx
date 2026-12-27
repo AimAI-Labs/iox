@@ -4,10 +4,10 @@ import {
   ProviderConfig,
   ApiCardConfig,
   DEFAULT_AUTO_COLLAPSE_THINKING,
-  DEFAULT_CONTEXT_TURNS,
   DEFAULT_FONT_SIZE,
   DEFAULT_SHOW_DURATION,
   DEFAULT_THINKING_OPEN,
+  resolveContextTurnsLimit,
 } from '@/types/config';
 import { CardHeader } from '@/components/overlay/CardHeader';
 import { TabItem } from '@/components/overlay/TabBar';
@@ -195,8 +195,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   const [followUpInput, setFollowUpInput] = useState(initialInput || '');
   const [editingTurnIndex, setEditingTurnIndex] = useState<number | null>(null);
   const contextUsage = useMemo(
-    () => getContextUsage(conversation, followUpInput, apiCard?.contextTurns ?? DEFAULT_CONTEXT_TURNS),
-    [conversation, followUpInput, apiCard?.contextTurns]
+    () => getContextUsage(conversation, followUpInput, resolveContextTurnsLimit(apiCard)),
+    [conversation, followUpInput, apiCard?.contextTurns, apiCard?.unlimitedContextTurns]
   );
   const [isThinkingOpen, setIsThinkingOpen] = useState(apiCard?.thinkingDefaultOpen ?? DEFAULT_THINKING_OPEN);
   const [isMaximized, setIsMaximized] = useState(false);
