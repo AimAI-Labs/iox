@@ -1,13 +1,11 @@
 import React, { createContext, useContext, useMemo, useCallback } from 'react';
 import type { LanguageSetting } from '@/types/config';
 import { translations, resolveLanguage, type TranslationKey } from '@/locales';
-import { useConfig } from './useConfig';
 
 interface I18nContextType {
   language: LanguageSetting;
   resolvedLanguage: 'zh' | 'en';
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
-  setLanguage: (newLang: LanguageSetting) => Promise<boolean>;
 }
 
 const I18nContext = createContext<I18nContextType | null>(null);
@@ -39,9 +37,7 @@ export const I18nProvider: React.FC<{
   children: React.ReactNode;
   languageSetting?: LanguageSetting;
 }> = ({ children, languageSetting }) => {
-  const { config, updateConfig } = useConfig();
-
-  const currentSetting: LanguageSetting = languageSetting || config?.general.language || 'auto';
+  const currentSetting: LanguageSetting = languageSetting ?? 'auto';
   const resolvedLang = useMemo(() => resolveLanguage(currentSetting), [currentSetting]);
 
   const t = useCallback(
@@ -61,28 +57,13 @@ export const I18nProvider: React.FC<{
     [resolvedLang]
   );
 
-  const setLanguage = useCallback(
-    async (newLang: LanguageSetting): Promise<boolean> => {
-      if (!config) return false;
-      return await updateConfig({
-        ...config,
-        general: {
-          ...config.general,
-          language: newLang,
-        },
-      });
-    },
-    [config, updateConfig]
-  );
-
   const value = useMemo(
     () => ({
       language: currentSetting,
       resolvedLanguage: resolvedLang,
       t,
-      setLanguage,
     }),
-    [currentSetting, resolvedLang, t, setLanguage]
+    [currentSetting, resolvedLang, t]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
@@ -106,6 +87,5 @@ export function useTranslation(): I18nContextType {
     language: 'auto',
     resolvedLanguage: resolvedLang,
     t,
-    setLanguage: async () => false,
   };
 }

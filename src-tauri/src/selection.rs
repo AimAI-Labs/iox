@@ -5,7 +5,7 @@
 //! 政策一律交给 `overlay` 协调 module，本 module 不自行组合 pin / mode 条件。
 
 use crate::trigger;
-use crate::{overlay, window_manager};
+use crate::{bubble_popup, overlay, window_manager};
 use arboard::Clipboard;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -406,9 +406,15 @@ unsafe extern "system" fn mouse_hook_proc(n_code: i32, w_param: WPARAM, l_param:
 
                 // 在悬浮窗外部按下左键即视为退场意图；双击中途拦截，
                 // 避免双击时「先闪退再弹出」。是否真的退场由协调 module 判定。
+                // 独立弹泡同样按「弹泡外按下即退场」处理：落在弹泡内的点击不打扰任何窗口。
                 if let Some(ref handle) = app_handle {
-                    if !inside_overlay && !is_potential_dbl_click {
-                        overlay::request_dismissal(handle);
+                    if bubble_popup::is_point_inside(handle, x, y) {
+                        // 点击弹泡内的动作按钮：卡片与弹泡都保持原样。
+                    } else {
+                        bubble_popup::hide(handle);
+                        if !inside_overlay && !is_potential_dbl_click {
+                            overlay::request_dismissal(handle);
+                        }
                     }
                 }
             } else if msg == WM_RBUTTONDOWN
@@ -421,9 +427,12 @@ unsafe extern "system" fn mouse_hook_proc(n_code: i32, w_param: WPARAM, l_param:
                 SELECTION_SEQ.fetch_add(1, Ordering::SeqCst);
                 crate::file_selection::cancel_pending();
                 // 侧键无论在悬浮窗内外都退场（胶囊条不消费侧键），
-                // 右键、中键与滚轮仅在悬浮窗外部时退场。
+                // 右键、中键与滚轮仅在悬浮窗外部时退场。弹泡同理：弹泡外一律退场。
                 if let Some(ref handle) = app_handle {
                     let is_xbutton = msg == WM_XBUTTONDOWN || msg == WM_NCXBUTTONDOWN;
+                    if !bubble_popup::is_point_inside(handle, x, y) {
+                        bubble_popup::hide(handle);
+                    }
                     if is_xbutton || !window_manager::is_point_inside_overlay(handle, x, y) {
                         overlay::request_dismissal(handle);
                     }
@@ -481,18 +490,25 @@ unsafe extern "system" fn mouse_hook_proc(n_code: i32, w_param: WPARAM, l_param:
                     }
                 }
 
+                // 悬浮窗与弹泡的拖动循环都不取词（拖动不是选词）。
+                let dragging = overlay::is_dragging() || bubble_popup::is_dragging();
+
                 if let Some(ref handle) = app_handle {
-                    if !overlay::is_dragging() && crate::file_selection::mouse_up(handle, (x, y)) {
+                    if !dragging && crate::file_selection::mouse_up(handle, (x, y)) {
                         return;
                     }
                 }
 
-                if (is_drag || is_double_or_triple) && !overlay::is_dragging() {
-                    // 若按下或抬起落在悬浮窗内部，属于悬浮窗内部文本选择/交互，不触发全局选词取词
+                if (is_drag || is_double_or_triple) && !dragging {
+                    // 若按下或抬起落在悬浮窗或弹泡内部，属于窗口内部文本选择/交互，不触发全局选词取词
                     let inside_overlay = if let Some(ref handle) = app_handle {
-                        let is_p2_inside = window_manager::is_point_inside_overlay(handle, x, y);
+                        let is_p2_inside = window_manager::is_point_inside_overlay(handle, x, y)
+                            || bubble_popup::is_point_inside(handle, x, y);
                         let is_p1_inside = match start_point {
-                            Some(p1) => window_manager::is_point_inside_overlay(handle, p1.0, p1.1),
+                            Some(p1) => {
+                                window_manager::is_point_inside_overlay(handle, p1.0, p1.1)
+                                    || bubble_popup::is_point_inside(handle, p1.0, p1.1)
+                            }
                             None => false,
                         };
                         is_p1_inside || is_p2_inside
@@ -548,6 +564,12 @@ unsafe extern "system" fn keyboard_hook_proc(n_code: i32, w_param: WPARAM, l_par
                         let _ = handle.emit_to("floating_ball", "floating-ball-dismiss", ());
                     }
                 }
+                // 弹泡与胶囊气泡同政策：任意按键退场（钉住的卡片本体不受影响）。
+                if let Some(handle) = APP_HANDLE.get() {
+                    if bubble_popup::is_visible(handle) {
+                        bubble_popup::hide(handle);
+                    }
+                }
                 // 气泡态任意按键退场，卡片态只有 Esc：形态政策由协调 module 判定。
                 if let Some(handle) = APP_HANDLE.get() {
                     overlay::dismiss_on_key(handle, vk == VK_ESCAPE);
@@ -574,10 +596,8 @@ fn trigger_selection_detection_async(cursor_pos: (i32, i32), task_seq: u64, is_d
             let Some(handle) = app_handle else { return };
 
             // 钉住且可见的卡片不因新划词被打扰（不覆盖内容、不移动窗口）；
+            // 但划词本身不再被吞掉：取词成功后改在光标旁弹独立弹泡（见下方路由）。
             // 气泡态即使带着 pin 偏好也允许刷新，隐藏后的残留 pin 不拦截划词。
-            if !overlay::can_accept_input(&handle) {
-                return;
-            }
 
             // 检查配置
             let (auto_popup, min_len, modifier, blacklist, actions, icon_only) = {
@@ -630,32 +650,42 @@ fn trigger_selection_detection_async(cursor_pos: (i32, i32), task_seq: u64, is_d
                 }
 
                 if is_text_valid(&text, min_len) {
-                    // 取词期间形态可能变化（例如卡片刚被钉住）：交给协调 module 复核。
-                    if !overlay::can_accept_input(&handle) {
-                        return;
-                    }
-
-                    // 触发全局划词事件
+                    // 选中文本只发给实际承接它的本地窗口。
                     #[derive(serde::Serialize, Clone)]
                     #[serde(rename_all = "camelCase")]
                     struct SelectionPayload {
+                        selection_id: u64,
                         text: String,
                         cursor_x: i32,
                         cursor_y: i32,
                     }
 
                     let payload = SelectionPayload {
-                        text: text.clone(),
+                        selection_id: task_seq,
+                        text,
                         cursor_x: cursor_pos.0,
                         cursor_y: cursor_pos.1,
                     };
 
-                    let _ = handle.emit("selection-triggered", payload);
-
-                    // 动态计算胶囊气泡所需物理宽度，由协调 module 作废旧关闭并显示
                     let bubble_width =
                         window_manager::calculate_bubble_bar_width(&actions, icon_only);
-                    overlay::present_bubble(&handle, cursor_pos, (bubble_width, 46));
+                    let app = handle.clone();
+                    let _ = handle.run_on_main_thread(move || {
+                        if SELECTION_SEQ.load(Ordering::SeqCst) != task_seq {
+                            return;
+                        }
+                        let pinned = overlay::pinned_card_visible(&app);
+                        let target = if pinned { "bubble" } else { "overlay" };
+                        if app.emit_to(target, "selection-triggered", payload).is_err() {
+                            return;
+                        }
+                        let size = (bubble_width, 46);
+                        if pinned {
+                            bubble_popup::show(&app, task_seq, cursor_pos, size);
+                        } else {
+                            overlay::present_bubble(&app, cursor_pos, size);
+                        }
+                    });
                 }
             }
         });

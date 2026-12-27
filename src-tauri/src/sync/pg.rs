@@ -1,5 +1,5 @@
 use crate::chat_store::SyncChange;
-use crate::config::{normalize_pg_ssl_mode, SyncConfig};
+use crate::config::{normalize_pg_ssl_mode, ui_text, SyncConfig};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_postgres::config::SslMode;
@@ -31,13 +31,18 @@ fn ssl_mode(mode: &str) -> SslMode {
 /// 只转发可安全展示的信息：服务端错误只给 SQLSTATE，避免回显语句与参数。
 fn describe(error: tokio_postgres::Error) -> String {
     if let Some(db) = error.as_db_error() {
-        return format!("远程数据库返回错误 {}", db.code().code());
+        return ui_text("远程数据库返回错误 {}", "Remote database returned error {}")
+            .replace("{}", &db.code().code().to_string());
     }
     let mut text = error.to_string();
     if text.chars().count() > 160 {
         text = text.chars().take(160).collect();
     }
-    format!("无法连接远程数据库：{text}")
+    ui_text(
+        "无法连接远程数据库：{}",
+        "Could not connect to the remote database: {}",
+    )
+    .replace("{}", &text)
 }
 
 fn tls() -> Result<MakeRustlsConnect, String> {
@@ -46,7 +51,13 @@ fn tls() -> Result<MakeRustlsConnect, String> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .map_err(|_| "无法初始化 TLS 配置".to_string())?
+        .map_err(|_| {
+            ui_text(
+                "无法初始化 TLS 配置",
+                "Could not initialize TLS configuration",
+            )
+            .to_string()
+        })?
         .with_root_certificates(roots)
         .with_no_client_auth();
     Ok(MakeRustlsConnect::new(config))
@@ -54,13 +65,25 @@ fn tls() -> Result<MakeRustlsConnect, String> {
 
 pub async fn connect(settings: &SyncConfig) -> Result<Client, String> {
     if settings.host.trim().is_empty() {
-        return Err("远程数据库地址不能为空".to_string());
+        return Err(ui_text(
+            "远程数据库地址不能为空",
+            "Remote database host must not be empty",
+        )
+        .to_string());
     }
     if settings.database.trim().is_empty() {
-        return Err("远程数据库名称不能为空".to_string());
+        return Err(ui_text(
+            "远程数据库名称不能为空",
+            "Remote database name must not be empty",
+        )
+        .to_string());
     }
     if settings.user.trim().is_empty() {
-        return Err("远程数据库用户不能为空".to_string());
+        return Err(ui_text(
+            "远程数据库用户不能为空",
+            "Remote database user must not be empty",
+        )
+        .to_string());
     }
 
     let mode = ssl_mode(&settings.ssl_mode);
@@ -170,9 +193,9 @@ pub async fn push(
 
     for change in changes {
         let payload = match &change.session {
-            Some(session) => {
-                Some(serde_json::to_value(session).map_err(|_| "无法序列化会话".to_string())?)
-            }
+            Some(session) => Some(serde_json::to_value(session).map_err(|_| {
+                ui_text("无法序列化会话", "Could not serialize the session").to_string()
+            })?),
             None => None,
         };
         client

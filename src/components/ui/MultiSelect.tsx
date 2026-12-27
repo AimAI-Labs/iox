@@ -2,6 +2,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Check, Search, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/hooks/useTranslation";
 
 export interface MultiSelectOption {
   value: string;
@@ -23,13 +24,14 @@ export interface MultiSelectProps {
 export const MultiSelect: React.FC<MultiSelectProps> = ({
   values,
   options: propOptions,
-  placeholder = "请选择模型...",
+  placeholder,
   disabled = false,
   className,
   wrapperClassName,
   onChange,
   allowCustomInput = true,
 }) => {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [coords, setCoords] = React.useState<{
@@ -196,13 +198,13 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
       >
         <div className="flex items-center gap-1.5 truncate">
           {values.length === 0 ? (
-            <span className="text-muted-foreground">{placeholder}</span>
+            <span className="text-muted-foreground">{placeholder ?? t('ui.multiSelect.placeholder')}</span>
           ) : (
             <span className="text-xs font-medium text-foreground">
-              已选 {values.length} 个模型
+              {t('ui.multiSelect.selectedCount', { count: values.length })}
               <span className="text-[11px] text-muted-foreground ml-1.5 font-normal">
                 ({values.slice(0, 2).join(", ")}
-                {values.length > 2 ? ` 等` : ""})
+                {values.length > 2 ? ` ${t('ui.multiSelect.etc')}` : ""})
               </span>
             </span>
           )}
@@ -248,7 +250,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
-                placeholder="搜索或输入自定义模型..."
+                placeholder={t('ui.multiSelect.searchPlaceholder')}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && canAddNew) {
@@ -271,14 +273,14 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
 
             {/* Quick Actions Header */}
             <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground border-b border-border/40 pb-1">
-              <span>共 {allOptions.length} 个模型 (已选 {values.length})</span>
+              <span>{t('ui.multiSelect.optionsCount', { total: allOptions.length, count: values.length })}</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleSelectAll}
                   className="text-primary hover:underline outline-none cursor-pointer"
                 >
-                  全选
+                  {t('common.selectAll')}
                 </button>
                 <span>·</span>
                 <button
@@ -286,7 +288,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                   onClick={handleClearAll}
                   className="hover:text-destructive outline-none cursor-pointer"
                 >
-                  清空
+                  {t('common.clear')}
                 </button>
               </div>
             </div>
@@ -300,13 +302,13 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                   className="flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs text-primary bg-primary/10 hover:bg-primary/20 cursor-pointer font-medium"
                 >
                   <Plus size={12} className="shrink-0" />
-                  <span className="truncate">添加并勾选: "{searchQuery.trim()}"</span>
+                  <span className="truncate">{t('ui.multiSelect.addAndSelect', { query: searchQuery.trim() })}</span>
                 </div>
               )}
 
               {filteredOptions.length === 0 && !canAddNew ? (
                 <div className="px-2 py-3 text-center text-xs text-muted-foreground">
-                  未匹配到模型
+                  {t('ui.multiSelect.noMatch')}
                 </div>
               ) : (
                 filteredOptions.map((opt) => {

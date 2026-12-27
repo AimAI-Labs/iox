@@ -1,3 +1,4 @@
+use crate::config::ui_text;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -80,16 +81,25 @@ pub fn parse_models_response(json: &Value) -> Vec<String> {
 }
 
 /// 异步从服务商 API 获取可用模型列表
-pub async fn fetch_provider_models(base_url: String, api_key: String) -> Result<Vec<String>, String> {
+pub async fn fetch_provider_models(
+    base_url: String,
+    api_key: String,
+) -> Result<Vec<String>, String> {
     let endpoints = build_models_endpoints(&base_url);
     if endpoints.is_empty() {
-        return Err("API Base URL 不能为空".to_string());
+        return Err(ui_text("API Base URL 不能为空", "API Base URL must not be empty").to_string());
     }
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .build()
-        .map_err(|e| format!("创建网络请求客户端失败: {}", e))?;
+        .map_err(|e| {
+            format!(
+                "{}: {}",
+                ui_text("创建网络请求客户端失败", "Failed to create the HTTP client"),
+                e
+            )
+        })?;
 
     let mut last_error = String::new();
 
@@ -104,27 +114,50 @@ pub async fn fetch_provider_models(base_url: String, api_key: String) -> Result<
             Ok(resp) => {
                 let status = resp.status();
                 if status.is_success() {
-                    let json_val: Value = resp
-                        .json()
-                        .await
-                        .map_err(|e| format!("解析模型列表 JSON 响应失败: {}", e))?;
+                    let json_val: Value = resp.json().await.map_err(|e| {
+                        format!(
+                            "{}: {}",
+                            ui_text(
+                                "解析模型列表 JSON 响应失败",
+                                "Failed to parse the model list JSON response",
+                            ),
+                            e
+                        )
+                    })?;
 
                     let models = parse_models_response(&json_val);
                     if models.is_empty() {
-                        return Err("服务商返回的模型列表为空".to_string());
+                        return Err(ui_text(
+                            "服务商返回的模型列表为空",
+                            "The provider returned an empty model list",
+                        )
+                        .to_string());
                     }
                     return Ok(models);
                 } else if status.as_u16() == 404 && index + 1 < endpoints.len() {
                     // 如果 404 且还有备用端点，继续尝试下一个端点
-                    last_error = format!("HTTP 404: 端点不存在 ({})", endpoint);
+                    last_error = ui_text(
+                        "HTTP 404: 端点不存在 ({})",
+                        "HTTP 404: endpoint not found ({}",
+                    )
+                    .replace("{}", endpoint);
                     continue;
                 } else {
                     let err_text = resp.text().await.unwrap_or_default();
                     let tip = match status.as_u16() {
-                        401 => " (API Key 无效或未授权)",
-                        403 => " (访问被拒绝)",
-                        404 => " (端点未找到，请检查 Base URL)",
-                        429 => " (请求过多或配额不足)",
+                        401 => ui_text(
+                            " (API Key 无效或未授权)",
+                            " (invalid or unauthorized API key)",
+                        ),
+                        403 => ui_text(" (访问被拒绝)", " (access denied)"),
+                        404 => ui_text(
+                            " (端点未找到，请检查 Base URL)",
+                            " (endpoint not found, check the Base URL)",
+                        ),
+                        429 => ui_text(
+                            " (请求过多或配额不足)",
+                            " (too many requests or quota exceeded)",
+                        ),
                         _ => "",
                     };
                     return Err(format!("HTTP {}{}: {}", status.as_u16(), tip, err_text));
@@ -132,18 +165,33 @@ pub async fn fetch_provider_models(base_url: String, api_key: String) -> Result<
             }
             Err(e) => {
                 last_error = if e.is_timeout() {
-                    "请求超时，请检查服务商地址是否可连通".to_string()
+                    ui_text(
+                        "请求超时，请检查服务商地址是否可连通",
+                        "Request timed out; check whether the provider address is reachable",
+                    )
+                    .to_string()
                 } else if e.is_connect() {
-                    format!("无法连接到服务商服务器: {}", e)
+                    format!(
+                        "{}: {}",
+                        ui_text(
+                            "无法连接到服务商服务器",
+                            "Could not connect to the provider server"
+                        ),
+                        e
+                    )
                 } else {
-                    format!("网络请求失败: {}", e)
+                    format!(
+                        "{}: {}",
+                        ui_text("网络请求失败", "Network request failed"),
+                        e
+                    )
                 };
             }
         }
     }
 
     Err(if last_error.is_empty() {
-        "获取模型列表失败".to_string()
+        ui_text("获取模型列表失败", "Failed to fetch the model list").to_string()
     } else {
         last_error
     })

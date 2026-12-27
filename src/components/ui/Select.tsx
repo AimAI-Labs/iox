@@ -2,6 +2,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/hooks/useTranslation";
 
 export interface SelectOption {
   value: string;
@@ -33,7 +34,7 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
       value: controlledValue,
       defaultValue,
       options: propOptions,
-      placeholder = "请选择...",
+      placeholder,
       disabled = false,
       className,
       wrapperClassName,
@@ -44,6 +45,8 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
     },
     ref
   ) => {
+    const { t } = useTranslation();
+    const resolvedPlaceholder = placeholder ?? t('common.selectPlaceholder');
     const [uncontrolledValue, setUncontrolledValue] = React.useState<string>(
       defaultValue || ""
     );
@@ -179,7 +182,7 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
           type="button"
           id={id}
           role="combobox"
-          aria-label={ariaLabel || placeholder}
+          aria-label={ariaLabel || resolvedPlaceholder}
           aria-expanded={isOpen}
           title={title}
           disabled={disabled}
@@ -205,7 +208,7 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
                 !selectedOption && "text-muted-foreground"
               )}
             >
-              {selectedOption ? selectedOption.label : placeholder}
+              {selectedOption ? selectedOption.label : resolvedPlaceholder}
             </span>
           </div>
 
@@ -242,7 +245,7 @@ export const Select = React.forwardRef<HTMLDivElement, SelectProps>(
               <div className="max-h-56 overflow-y-auto space-y-0.5 custom-scrollbar">
                 {options.length === 0 ? (
                   <div className="px-2 py-3 text-center text-xs text-muted-foreground">
-                    暂无可用选项
+                    {t('common.noOptions')}
                   </div>
                 ) : (
                   options.map((opt) => {

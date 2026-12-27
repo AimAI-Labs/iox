@@ -1,6 +1,6 @@
 use super::template::render_url_template;
 use super::vendors::get_vendor_adapter;
-use crate::config::{ActionConfig, AppConfig};
+use crate::config::{ui_text, ActionConfig, AppConfig};
 use crate::AppState;
 use arboard::Clipboard;
 use serde::{Deserialize, Serialize};
@@ -779,9 +779,13 @@ pub fn execute_web_file_action(
     let target_url_str = render_url_template(&template, "");
     let target_url: tauri::Url = target_url_str
         .parse()
-        .map_err(|_| "官网地址无效".to_string())?;
+        .map_err(|_| ui_text("官网地址无效", "Invalid site URL").to_string())?;
     if !matches!(target_url.scheme(), "https" | "http") || target_url.host_str().is_none() {
-        return Err("官网地址必须为 HTTP 或 HTTPS".into());
+        return Err(ui_text(
+            "官网地址必须为 HTTP 或 HTTPS",
+            "The site URL must be HTTP or HTTPS",
+        )
+        .into());
     }
     let origin = target_url.origin().ascii_serialization();
     let sanitized_id: String = action
@@ -802,7 +806,11 @@ pub fn execute_web_file_action(
     };
     // Reject before reading bytes; evaluating into a loading document could discard the payload.
     if app.get_webview(&content_label).is_some() && !site_view_is_ready(&content_label) {
-        return Err("官网正在加载，请稍后重试".into());
+        return Err(ui_text(
+            "官网正在加载，请稍后重试",
+            "The site is still loading; try again later",
+        )
+        .into());
     }
     let attachments = super::file_upload::read_attachments(files)?;
     static NEXT_REQUEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);

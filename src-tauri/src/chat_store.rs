@@ -136,7 +136,7 @@ fn prepare_session(session: &mut ChatSessionData) {
         } else if !session.stream_text.trim().is_empty() {
             &session.stream_text
         } else {
-            "新对话"
+            crate::config::ui_text("新对话", "New conversation")
         };
         session.title = snippet
             .chars()
@@ -166,7 +166,9 @@ impl<'a> SessionStore<'a> {
     }
 
     fn guard(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
-        self.lock.lock().map_err(|_| "会话存储锁异常".to_string())
+        self.lock.lock().map_err(|_| {
+            crate::config::ui_text("会话存储锁异常", "Session store lock is poisoned").to_string()
+        })
     }
 
     /// 只读入口：历史完全不存在时不创建目录或文件。
@@ -315,7 +317,9 @@ async fn run_blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     match tauri::async_runtime::spawn_blocking(task).await {
         Ok(result) => result,
-        Err(_) => Err("会话存储任务执行失败".to_string()),
+        Err(_) => Err(
+            crate::config::ui_text("会话存储任务执行失败", "Session store task failed").to_string(),
+        ),
     }
 }
 

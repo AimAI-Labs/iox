@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod bubble_popup;
 pub mod chat_store;
 pub mod config;
 mod double_tap;
@@ -20,7 +21,7 @@ mod web_shortcuts;
 pub mod window_manager;
 
 use ai::AiManager;
-use config::AppConfig;
+use config::{ui_text, AppConfig};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -40,6 +41,7 @@ struct TauriConfigPublisher {
 
 impl config::ConfigPublisher for TauriConfigPublisher {
     fn publish(&self, previous: &AppConfig, current: &AppConfig) {
+        config::publish_ui_lang(current);
         web_shortcuts::configure(current.general.web_new_chat_key);
         let _ = self.app.emit("config_updated", current);
         window_manager::apply_config_effects(&self.app, previous, current);
@@ -134,13 +136,17 @@ async fn trigger_web_file_action(
     drag_id: u64,
 ) -> Result<(), String> {
     if webview.label() != "overlay" {
-        return Err("文件动作仅允许从文件选择菜单触发".into());
+        return Err(ui_text(
+            "文件动作仅允许从文件选择菜单触发",
+            "File actions can only be triggered from the file selection menu",
+        )
+        .into());
     }
     file_selection::claim_dropped_files(drag_id, &files)?;
     let result = (|| {
         let config = state.config.snapshot();
         if !config.general.auto_popup_on_file_selection {
-            return Err("文件拖放功能已关闭".into());
+            return Err(ui_text("文件拖放功能已关闭", "File drag-and-drop is disabled").into());
         }
         ai::web_action::execute_web_file_action(&app, &config, &action_id, &files)
     })();
@@ -186,7 +192,13 @@ fn resolve_api_request_config(
         .chain(provider.models.first().map(String::as_str))
         .find(|model| !model.trim().is_empty())
         .map(str::to_string)
-        .ok_or_else(|| format!("服务商 '{}' 未配置可用模型", provider_id))?;
+        .ok_or_else(|| {
+            ui_text(
+                "服务商 '{}' 未配置可用模型",
+                "Provider '{}' has no available model",
+            )
+            .replace("{}", provider_id)
+        })?;
 
     let template = prompt_override
         .or_else(|| action.prompt_template.clone())
@@ -423,12 +435,27 @@ fn hide_overlay(app: AppHandle) {
     // 刻意不复位 Pin 状态：钉住是跨会话的用户偏好（由前端 localStorage 记忆），
     // 隐藏后的残留 pin 不会拦截后续划词（协调 module 只保护「钉住且可见的卡片」）。
     file_selection::cancel_pending();
+    // 卡片关闭时独立弹泡同样退场：它只服务于当前这次划词。
+    bubble_popup::hide(&app);
     overlay::close(&app);
 }
 
 #[tauri::command]
-fn set_pin_state(pinned: bool) {
+fn hide_bubble_popup(app: AppHandle, webview: tauri::Webview, selection_id: u64) -> bool {
+    webview.label() == "bubble" && bubble_popup::consume(&app, selection_id)
+}
+
+#[tauri::command]
+fn start_bubble_dragging(app: AppHandle) {
+    tauri::async_runtime::spawn_blocking(move || bubble_popup::drag(&app));
+}
+
+#[tauri::command]
+fn set_pin_state(app: AppHandle, pinned: bool) {
     overlay::set_pinned(pinned);
+    if !pinned {
+        bubble_popup::hide(&app);
+    }
 }
 
 #[tauri::command]
@@ -762,6 +789,7 @@ pub fn run() {
                 app: handle.clone(),
             }));
             let initial_config = config.snapshot();
+            config::publish_ui_lang(&initial_config);
             web_shortcuts::configure(initial_config.general.web_new_chat_key);
             app.manage(AppState {
                 config,
@@ -850,6 +878,8 @@ pub fn run() {
             layout_overlay,
             toggle_maximize_overlay,
             hide_overlay,
+            hide_bubble_popup,
+            start_bubble_dragging,
             show_main_window,
             hide_main_window,
             minimize_main_window,
@@ -1010,7 +1040,7 @@ mod api_request_config_tests {
 
         config.providers[0].models.clear();
         let error = resolve(&config, None, None).unwrap_err();
-        assert!(error.contains("未配置可用模型"), "{error}");
+        assert!(error.contains("no available model"), "{error}");
     }
 
     #[test]

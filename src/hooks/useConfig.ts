@@ -18,10 +18,29 @@ function readConfig(raw: unknown): { config: AppConfig; error: string | null } {
   return { config: raw as AppConfig, error: parsed.error.message };
 }
 
-export function useConfig() {
+/**
+ * 设置页首屏可能卡在事件注册或首次配置读取。仅对超时自动重载，
+ * 明确失败直接提供重试，其他窗口不自动刷新。
+ */
+const BOOT_RELOAD_MS = 5000;
+const BOOT_RELOAD_LIMIT = 2;
+const BOOT_RELOAD_KEY = 'iox_config_boot_reloads';
+
+/** sessionStorage 不可用时宁可不重载：没有计数就无法保证「最多几次」。 */
+function reserveBootReload(): boolean {
+  try {
+    const attempts = Number(sessionStorage.getItem(BOOT_RELOAD_KEY) ?? '0');
+    if (!Number.isSafeInteger(attempts) || attempts < 0 || attempts >= BOOT_RELOAD_LIMIT) return false;
+    sessionStorage.setItem(BOOT_RELOAD_KEY, String(attempts + 1));
+    return true;
+  } catch { return false; }
+}
+
+export function useConfig(reloadOnTimeout = false) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
   const readVersion = useRef(0);
 
   const fetchConfig = useCallback(async () => {
@@ -85,10 +104,22 @@ export function useConfig() {
     };
   }, [fetchConfig]);
 
+  useEffect(() => {
+    if (config || !loading) return;
+    const timer = setTimeout(() => {
+      setTimedOut(true);
+      if (reloadOnTimeout && reserveBootReload()) {
+        try { window.location.reload(); } catch { /* 保留手动重试 */ }
+      }
+    }, BOOT_RELOAD_MS);
+    return () => clearTimeout(timer);
+  }, [config, loading, reloadOnTimeout]);
+
   return {
     config,
     loading,
     error,
+    bootStuck: !config && (!loading || timedOut),
     refreshConfig: fetchConfig,
     updateConfig,
   };

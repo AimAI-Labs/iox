@@ -107,7 +107,7 @@ export const Settings: React.FC<SettingsProps> = ({ config, onSave }) => {
   const addProvider = () => {
     const newP: ProviderConfig = {
       id: `custom_${Date.now()}`,
-      name: "自定义服务商",
+      name: t('settings.providers.defaultName'),
       baseUrl: "https://api.openai.com/v1",
       apiKey: "",
       models: [],
@@ -146,11 +146,11 @@ export const Settings: React.FC<SettingsProps> = ({ config, onSave }) => {
 
     const newA: ActionConfig = {
       id: finalId,
-      name: preset?.name || "新动作",
+      name: preset?.name || t('settings.actions.defaultName'),
       icon: preset?.icon || "Sparkles",
       actionType: preset?.actionType || "api",
       providerId: preset?.actionType === "api" ? (preset?.providerId || defaultProviderId) : undefined,
-      promptTemplate: preset?.promptTemplate || (preset?.actionType === "api" ? "请分析以下内容：\n\n{text}" : undefined),
+      promptTemplate: preset?.promptTemplate || (preset?.actionType === "api" ? t('settings.actions.defaultPromptTemplate') : undefined),
       urlTemplate: preset?.urlTemplate || "",
       copyToClipboard: preset?.copyToClipboard ?? false,
       inputSelector: preset?.inputSelector,

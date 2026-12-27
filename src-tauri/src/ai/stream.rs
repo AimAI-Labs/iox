@@ -1,5 +1,5 @@
 use super::requests::{Outcome, RequestHandle};
-use crate::config::ProviderConfig;
+use crate::config::{ui_text, ProviderConfig};
 use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -217,7 +217,11 @@ async fn read_sse(
             biased;
             _ = request.cancellation().cancelled() => return Outcome::Canceled,
             _ = tokio::time::sleep_until(deadline), if !received_any => {
-                return Outcome::Failed("首字等待超时（30s），服务端未返回任何数据。请检查网络或 API 端点是否支持流式输出。".into());
+                return Outcome::Failed(ui_text(
+                    "首字等待超时（30s），服务端未返回任何数据。请检查网络或 API 端点是否支持流式输出。",
+                    "First-token wait timed out (30s) and the server returned no data. Check the network or whether the API endpoint supports streaming.",
+                )
+                .into());
             }
             item = stream.next() => match item {
                 Some(Ok(data)) => {

@@ -666,7 +666,18 @@ pub fn fit_overlay_size(app: &AppHandle, x: i32, y: i32, width: f64, height: f64
 
 /// 显示并在指定坐标定位 Overlay 窗口
 pub fn show_overlay_at(app: &AppHandle, cursor_x: i32, cursor_y: i32, width: i32, height: i32) {
-    if let Some(window) = app.get_webview_window("overlay") {
+    show_selection_window(app, "overlay", cursor_x, cursor_y, width, height);
+}
+
+fn show_selection_window(
+    app: &AppHandle,
+    label: &str,
+    cursor_x: i32,
+    cursor_y: i32,
+    width: i32,
+    height: i32,
+) {
+    if let Some(window) = app.get_webview_window(label) {
         let scale_factor = window.scale_factor().unwrap_or(1.0);
         let phys_width = (width as f64 * scale_factor).round() as i32;
         let phys_height = (height as f64 * scale_factor).round() as i32;
@@ -677,6 +688,7 @@ pub fn show_overlay_at(app: &AppHandle, cursor_x: i32, cursor_y: i32, width: i32
             let hwnd_raw = hwnd.0 as HWND;
             apply_no_activate_style(hwnd_raw);
 
+            // SAFETY: The live local window owns this HWND. Coordinates and size are physical pixels.
             unsafe {
                 SetWindowPos(
                     hwnd_raw,
@@ -732,6 +744,37 @@ pub fn overlay_is_visible(app: &AppHandle) -> bool {
 /// 原生隐藏 Overlay 窗口
 pub fn hide_overlay(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("overlay") {
+        if let Ok(hwnd) = window.hwnd() {
+            // SAFETY: 窗口由本进程持有；隐藏不改变焦点、所有权或几何。
+            unsafe {
+                ShowWindow(hwnd.0 as HWND, SW_HIDE);
+            }
+        }
+        let _ = window.hide();
+    }
+}
+
+/// 显示并在指定坐标定位独立划词弹泡（无激活样式，置顶）
+pub fn show_bubble_popup_at(
+    app: &AppHandle,
+    cursor_x: i32,
+    cursor_y: i32,
+    width: i32,
+    height: i32,
+) {
+    show_selection_window(app, "bubble", cursor_x, cursor_y, width, height);
+}
+
+/// 弹泡窗口当前是否在屏幕上可见
+pub fn bubble_popup_is_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("bubble")
+        .and_then(|window| window.hwnd().ok())
+        .is_some_and(|hwnd| unsafe { IsWindowVisible(hwnd.0 as HWND) != 0 })
+}
+
+/// 原生隐藏弹泡窗口
+pub fn hide_bubble_popup(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("bubble") {
         if let Ok(hwnd) = window.hwnd() {
             // SAFETY: 窗口由本进程持有；隐藏不改变焦点、所有权或几何。
             unsafe {
@@ -1148,7 +1191,12 @@ pub fn run_floating_ball_drag_loop(window: &WebviewWindow) -> (i32, i32) {
 /// 在独立阻塞线程中执行 120FPS 物理光标硬件级实时拖拽循环（0 IPC 开销，彻底消除卡顿）。
 /// 「正在拖动」标记由协调 module 在调用前后持有，这里只搬运原生窗口。
 pub fn run_overlay_drag_loop(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("overlay") {
+    run_window_drag_loop(app, "overlay");
+}
+
+/// 按标签搬运指定窗口；悬浮窗与独立弹泡共用同一套光标跟随逻辑。
+pub fn run_window_drag_loop(app: &AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
         if let Ok(hwnd) = window.hwnd() {
             let hwnd_raw = hwnd.0 as HWND;
             unsafe {

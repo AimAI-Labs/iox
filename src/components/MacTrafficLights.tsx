@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/hooks/useTranslation';
 
 export interface MacTrafficLightsProps {
   onClose?: (e: React.MouseEvent) => void;
@@ -16,12 +17,13 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
   onClose,
   onMinimize,
   onMaximize,
-  closeTitle = '关闭 (Esc)',
-  minimizeTitle = '收起并保留会话',
-  maximizeTitle = '全屏最大化 / 还原',
+  closeTitle,
+  minimizeTitle,
+  maximizeTitle,
   isMaximized = false,
   className,
 }) => {
+  const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
 
   return (
@@ -40,7 +42,7 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
           onClose?.(e);
         }}
         onMouseDown={(e) => e.stopPropagation()}
-        title={closeTitle}
+        title={closeTitle ?? t('common.closeEsc')}
         tabIndex={-1}
       >
         {isHovered && (
@@ -64,7 +66,7 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
           onMinimize?.(e);
         }}
         onMouseDown={(e) => e.stopPropagation()}
-        title={minimizeTitle}
+        title={minimizeTitle ?? t('common.minimizeKeep')}
         tabIndex={-1}
       >
         {isHovered && (
@@ -91,7 +93,7 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
           onMaximize?.(e);
         }}
         onMouseDown={(e) => e.stopPropagation()}
-        title={maximizeTitle}
+        title={maximizeTitle ?? t('common.maximizeRestore')}
         tabIndex={-1}
       >
         {isHovered && (

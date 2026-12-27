@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { DEFAULT_API_CARD_SIZE } from '@/types/config';
+import { useTranslation } from '@/hooks/useTranslation';
 
 /* ─────────────────────────────────────────────────────────
  * ResizeHandle — 右下角原生缩放手柄
@@ -13,6 +14,7 @@ export interface ResizeHandleProps {
 }
 
 export const ResizeHandle: React.FC<ResizeHandleProps> = ({ onReset }) => {
+  const { t } = useTranslation();
   const handleMouseDown = useCallback(async (e: React.MouseEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -40,7 +42,7 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({ onReset }) => {
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
       className="absolute right-0 bottom-0 z-20 flex size-4 cursor-nwse-resize items-end justify-end p-0.5 select-none transition-transform hover:scale-110 active:scale-95"
-      title={`拖拽调整大小 (双击恢复默认尺寸 ${DEFAULT_API_CARD_SIZE[0]}×${DEFAULT_API_CARD_SIZE[1]})`}
+      title={t('card.resizeHint', { size: `${DEFAULT_API_CARD_SIZE[0]}×${DEFAULT_API_CARD_SIZE[1]}` })}
     >
       {/* BUI 极简三点角标 */}
       <svg

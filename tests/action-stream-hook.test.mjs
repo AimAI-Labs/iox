@@ -2,6 +2,65 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deferred, flush, mountActionStream } from './helpers/action-stream-hook.mjs';
 
+async function pinned(t) {
+  const action = { id: 'a', actionType: 'api', enabled: true, providerId: 'p' };
+  const h = mountActionStream({ isPinned: true, config: {
+    actions: [action, { ...action, id: 'b' }], providers: [{ id: 'p', models: ['model'] }],
+  } });
+  t.after(h.unmount);
+  await h.hook.handleTriggerAction(action);
+  const first = h.calls.find(c => c.command === 'trigger_api_action').args;
+  h.emit('token', { ...first, token: 'partial' });
+  return { h, first };
+}
+
+test('pinned popup: distinct actions stream independently and cancel targets only the active tab', async t => {
+  const { h, first } = await pinned(t);
+  await h.hook.handleBubbleAction('b', 'next', 'click');
+  const second = h.calls.at(-1).args;
+  await h.hook.handleCancel();
+  assert.equal(h.calls.at(-1).args.requestId, second.requestId);
+  h.emit('done', { ...second, canceled: true });
+  h.emit('token', { ...first, token: ' answer' });
+  h.emit('done', first);
+  const [a, b] = h.workspace.getSnapshot().tabs;
+  assert.equal(a.turns[0].answer, 'partial answer');
+  assert.equal(a.turns[0].status, 'complete');
+  assert.equal(b.turns[0].status, 'canceled');
+  assert.equal(a.generation, null);
+  assert.equal(h.workspace.getSaveCandidates().includes(a.id), true);
+});
+
+test('pinned popup: replacing the same action seals the previous tab and keeps its partial answer', async t => {
+  const { h, first } = await pinned(t);
+  await h.hook.handleBubbleAction('a', 'next', 'click');
+  const second = h.calls.filter(c => c.command === 'trigger_api_action').at(-1).args;
+  h.emit('token', { ...first, token: 'late' });
+  h.emit('done', first);
+  h.emit('token', { ...second, token: 'second' });
+  h.emit('done', second);
+  const [a, b] = h.workspace.getSnapshot().tabs;
+  assert.equal(a.turns[0].answer, 'partial');
+  assert.equal(a.turns[0].status, 'canceled');
+  assert.equal(a.generation, null);
+  assert.equal(b.turns[0].answer, 'second');
+  assert.equal(b.turns[0].status, 'complete');
+});
+
+test('pinned popup: closing a background tab cancels only its request, hiding stops the rest', async t => {
+  const { h, first } = await pinned(t);
+  await h.hook.handleBubbleAction('b', 'next', 'click');
+  const second = h.calls.at(-1).args;
+  h.hook.handleCloseTab(h.workspace.getSnapshot().tabs[0].id);
+  await flush();
+  assert.equal(h.calls.at(-1).args.requestId, first.requestId);
+  h.emit('token', { ...second, token: 'second' });
+  h.hook.handleDetachStream();
+  await flush();
+  assert.equal(h.calls.at(-1).args.requestId, second.requestId);
+  assert.equal(h.workspace.getSnapshot().active.turns[0].status, 'canceled');
+});
+
 test('the hook filters stale execution events while retaining current canceled completion', async (t) => {
   const h = mountActionStream();
   t.after(h.unmount);

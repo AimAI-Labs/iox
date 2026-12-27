@@ -6,7 +6,7 @@
 mod pg;
 
 use crate::chat_store::{self, ApplyStats, ChatSessionData, SyncChange};
-use crate::config::SyncConfig;
+use crate::config::{ui_text, SyncConfig};
 use serde::Serialize;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -90,7 +90,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     match tauri::async_runtime::spawn_blocking(task).await {
         Ok(result) => result,
-        Err(_) => Err("同步任务执行失败".to_string()),
+        Err(_) => Err(ui_text("同步任务执行失败", "Sync task failed").to_string()),
     }
 }
 
@@ -121,11 +121,21 @@ async fn run_inner(settings: &SyncConfig) -> Result<SyncOutcome, String> {
             None
         } else {
             match row.payload {
-                Some(value) => Some(
-                    serde_json::from_value::<ChatSessionData>(value)
-                        .map_err(|_| format!("远程会话 {} 的数据无法解析", row.id))?,
-                ),
-                None => return Err(format!("远程会话 {} 缺少内容", row.id)),
+                Some(value) => Some(serde_json::from_value::<ChatSessionData>(value).map_err(
+                    |_| {
+                        ui_text(
+                            "远程会话 {} 的数据无法解析",
+                            "Could not parse remote session {} data",
+                        )
+                        .replace("{}", &row.id)
+                    },
+                )?),
+                None => {
+                    return Err(
+                        ui_text("远程会话 {} 缺少内容", "Remote session {} has no content")
+                            .replace("{}", &row.id),
+                    )
+                }
             }
         };
         changes.push(SyncChange {
@@ -175,7 +185,7 @@ async fn run_inner(settings: &SyncConfig) -> Result<SyncOutcome, String> {
 
 pub async fn run_once(settings: &SyncConfig) -> Result<SyncOutcome, String> {
     if !settings.enabled {
-        return Err("远程同步未启用".to_string());
+        return Err(ui_text("远程同步未启用", "Remote sync is not enabled").to_string());
     }
 
     publish_state("syncing", None);
