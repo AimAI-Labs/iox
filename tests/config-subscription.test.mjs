@@ -14,14 +14,14 @@ const hookJs = ts.transpileModule(readFileSync(new URL('../src/hooks/useConfig.t
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
 const deferred = () => {
-  let resolve;
-  const promise = new Promise((done) => { resolve = done; });
-  return { promise, resolve };
+  let resolve, reject;
+  const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 };
 const flush = () => new Promise(setImmediate);
 const config = (delay) => ({ ...fixture, general: { ...fixture.general, webDragHoldDelayMs: delay } });
 
-function setup() {
+function setup({ main = false, storage } = {}) {
   const registration = deferred();
   const reads = [];
   const writes = [];
@@ -30,9 +30,18 @@ function setup() {
   const exports = {};
   let emit;
   let unlistened = 0;
-  vm.runInNewContext(hookJs, { exports, console, require: (name) => {
+  let cursor = 0, timer, reloads = 0;
+  vm.runInNewContext(hookJs, { exports, console, sessionStorage: storage,
+    window: { location: { reload: () => reloads++ } },
+    setTimeout: callback => { timer = callback; return 1; },
+    clearTimeout: () => { timer = undefined; },
+    require: (name) => {
     if (name === 'react') return {
-      useState: (initial) => { const index = values.push(initial) - 1; return [initial, (value) => { values[index] = value; }]; },
+      useState: (initial) => {
+        const index = cursor++;
+        if (index === values.length) values.push(initial);
+        return [values[index], (value) => { values[index] = value; }];
+      },
       useRef: (current) => ({ current }), useCallback: (fn) => fn,
       useEffect: (effect) => effects.push(effect),
     };
@@ -44,11 +53,51 @@ function setup() {
     if (name === '@tauri-apps/api/event') return { listen: (_event, handler) => { emit = handler; return registration.promise; } };
     throw new Error(`Unexpected import ${name}`);
   } });
-  const hook = exports.useConfig();
-  const cleanup = effects[0]();
+  const hook = exports.useConfig(main);
+  const unsubscribe = effects[0]();
+  let clearTimer = effects[1]();
+  function render() {
+    cursor = effects.length = 0;
+    const current = exports.useConfig(main);
+    clearTimer?.();
+    clearTimer = effects[1]();
+    return current;
+  }
+  function cleanup() { unsubscribe(); clearTimer?.(); }
   return { hook, values, reads, writes, cleanup, emit: (payload) => emit({ payload }),
+    render, timeout: () => timer?.(), reloads: () => reloads,
     subscribe: () => registration.resolve(() => { unlistened++; }), unlistened: () => unlistened };
 }
+
+test('a rejected first read leaves an actionable retry without waiting for the timeout', async () => {
+  const h = setup({ main: true });
+  h.subscribe();
+  await flush();
+  h.reads[0].reject(new Error('unavailable'));
+  await flush();
+  assert.equal(h.render().bootStuck, true);
+  h.emit(config(300));
+  assert.equal(h.render().bootStuck, false);
+  h.cleanup();
+});
+
+test('only the settings window can auto-reload and it must persist the budget first', () => {
+  let count = 0;
+  const storage = { getItem: () => String(count), setItem: (_key, value) => { count = Number(value); } };
+  for (const [main, expected] of [[false, 0], [true, 1], [true, 1], [true, 0]]) {
+    const h = setup({ main, storage });
+    h.timeout();
+    assert.equal(h.reloads(), expected);
+    assert.equal(h.render().bootStuck, true);
+    h.cleanup();
+  }
+  assert.equal(count, 2);
+  const blocked = setup({ main: true, storage: { getItem: () => null, setItem: () => { throw Error(); } } });
+  blocked.timeout();
+  assert.equal(blocked.reloads(), 0);
+  assert.equal(blocked.render().bootStuck, true);
+  blocked.cleanup();
+});
 
 test('config subscribes before reading and a late read cannot undo a saved drag delay', async () => {
   const h = setup();

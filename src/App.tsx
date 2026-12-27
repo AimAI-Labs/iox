@@ -1,4 +1,4 @@
-import { useEffect, useState, Suspense, lazy, type ReactNode } from 'react';
+import { useState, Suspense, lazy, type ReactNode } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useConfig } from '@/hooks/useConfig';
 import { useTheme } from '@/hooks/useTheme';
@@ -46,20 +46,13 @@ function BootScreen({ stuck }: { stuck: boolean }) {
 }
 
 export function App() {
-  const { config, loading, bootStuck, updateConfig } = useConfig();
-  const [windowLabel, setWindowLabel] = useState<string>('main');
+  const [windowLabel] = useState(() => {
+    try { return getCurrentWebviewWindow().label; }
+    catch { return 'main'; }
+  });
+  const { config, loading, bootStuck, updateConfig } = useConfig(windowLabel === 'main');
   const urlParams = new URLSearchParams(window.location.search);
   const isWebTitleBar = urlParams.get('view') === 'web_titlebar' || windowLabel.endsWith('_bar');
-
-  useEffect(() => {
-    try {
-      const current = getCurrentWebviewWindow();
-      setWindowLabel(current.label);
-    } catch {
-      // 在纯浏览器环境预览时默认为 main
-      setWindowLabel('main');
-    }
-  }, []);
 
   // 统一应用与监听主题及透明度
   useTheme(config?.general.theme, config?.general.overlayOpacity);

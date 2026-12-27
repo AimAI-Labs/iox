@@ -19,25 +19,28 @@ function readConfig(raw: unknown): { config: AppConfig; error: string | null } {
 }
 
 /**
- * 首屏卡死兜底：WebView2 偶尔不建立消息通道，`get_config` 永不返回，
- * 界面停在加载占位上（手动 F5 可恢复）。超过该时长仍未拿到配置就重载一次 webview；
- * 每个窗口会话最多两次，避免重载循环。
+ * 设置页首屏可能卡在事件注册或首次配置读取。仅对超时自动重载，
+ * 明确失败直接提供重试，其他窗口不自动刷新。
  */
-const BOOT_RELOAD_MS = 1200;
+const BOOT_RELOAD_MS = 5000;
 const BOOT_RELOAD_LIMIT = 2;
 const BOOT_RELOAD_KEY = 'iox_config_boot_reloads';
 
 /** sessionStorage 不可用时宁可不重载：没有计数就无法保证「最多几次」。 */
-function bootReloadAttempts(): number | null {
-  try { return Number(sessionStorage.getItem(BOOT_RELOAD_KEY) ?? '0'); }
-  catch { return null; }
+function reserveBootReload(): boolean {
+  try {
+    const attempts = Number(sessionStorage.getItem(BOOT_RELOAD_KEY) ?? '0');
+    if (!Number.isSafeInteger(attempts) || attempts < 0 || attempts >= BOOT_RELOAD_LIMIT) return false;
+    sessionStorage.setItem(BOOT_RELOAD_KEY, String(attempts + 1));
+    return true;
+  } catch { return false; }
 }
 
-export function useConfig() {
+export function useConfig(reloadOnTimeout = false) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [bootStuck, setBootStuck] = useState<boolean>(false);
+  const [timedOut, setTimedOut] = useState(false);
   const readVersion = useRef(0);
 
   const fetchConfig = useCallback(async () => {
@@ -101,28 +104,22 @@ export function useConfig() {
     };
   }, [fetchConfig]);
 
-  // 首屏看门狗：配置迟迟读不到就重载 webview（等价于手动 F5）。
-  const loadingRef = useRef(loading);
-  loadingRef.current = loading;
   useEffect(() => {
+    if (config || !loading) return;
     const timer = setTimeout(() => {
-      if (!loadingRef.current) return;
-      const attempts = bootReloadAttempts();
-      if (attempts === null || attempts >= BOOT_RELOAD_LIMIT) {
-        setBootStuck(true);
-        return;
+      setTimedOut(true);
+      if (reloadOnTimeout && reserveBootReload()) {
+        try { window.location.reload(); } catch { /* 保留手动重试 */ }
       }
-      try { sessionStorage.setItem(BOOT_RELOAD_KEY, String(attempts + 1)); } catch {}
-      try { window.location.reload(); } catch { setBootStuck(true); }
     }, BOOT_RELOAD_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [config, loading, reloadOnTimeout]);
 
   return {
     config,
     loading,
     error,
-    bootStuck,
+    bootStuck: !config && (!loading || timedOut),
     refreshConfig: fetchConfig,
     updateConfig,
   };
