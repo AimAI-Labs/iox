@@ -144,13 +144,14 @@ export function useActionStream({ config, workspace, selectionText, editSelectio
   };
 
   // 独立弹泡（钉住卡片可见时的划词弹泡）转发来的动作：卡片保持原样，动作在卡片里开新标签。
-  // 不同动作继续生成，同动作替换时由流客户端结束旧标签的 generation。
+  // 不同动作或不同标签独立流式生成，需要输入时主动交接 overlay 焦点。
   const handleBubbleAction = async (
     actionId: string, text: string, mode: 'click' | 'quote' | 'noText',
     popupSelectionId?: number,
   ) => {
     const action = config?.actions.find((a) => a.id === actionId);
     if (!action?.enabled) return;
+    const focusCard = () => invoke('focus_overlay').catch(() => {});
     const thinkingMode = workspace.getSnapshot().active?.thinkingMode ?? 'quick';
     if (action.actionType === 'copy') { await copyText(text); return; }
     if (mode === 'quote') {
@@ -160,12 +161,14 @@ export function useActionStream({ config, workspace, selectionText, editSelectio
         await triggerWeb(action, quote, false); return;
       }
       workspace.openEmptyAsNewTab(action, defaultModel(action), quote, thinkingMode);
-      onShowCard(); return;
+      onShowCard();
+      await focusCard(); return;
     }
     if (mode === 'noText') {
       if (action.actionType === 'web') { await triggerWeb(action, ''); return; }
       workspace.openEmptyAsNewTab(action, defaultModel(action), '', thinkingMode);
-      onShowCard(); return;
+      onShowCard();
+      await focusCard(); return;
     }
     if (action.actionType === 'web') {
       if (action.copyToClipboard && text) await copyText(text);
@@ -175,10 +178,13 @@ export function useActionStream({ config, workspace, selectionText, editSelectio
     if (!model.trim()) {
       const failed = workspace.startInitialAsNewTab(action, model, text, thinkingMode, popupSelectionId);
       workspace.finish(failed.generationId, { error: `⚠️ ${t('card.noModelAvailable')}` });
-      onShowCard(); return;
+      onShowCard();
+      if (config?.apiCard?.autoFocusInput) await focusCard();
+      return;
     }
     const plan = workspace.startInitialAsNewTab(action, model, text, thinkingMode, popupSelectionId);
     onShowCard();
+    if (config?.apiCard?.autoFocusInput) await focusCard();
     await send(plan);
   };
 

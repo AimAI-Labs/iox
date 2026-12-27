@@ -439,7 +439,7 @@ unsafe extern "system" fn mouse_hook_proc(n_code: i32, w_param: WPARAM, l_param:
                 // 右键、中键与滚轮仅在悬浮窗外部时退场。弹泡同理：弹泡外一律退场。
                 if let Some(ref handle) = app_handle {
                     let is_xbutton = msg == WM_XBUTTONDOWN || msg == WM_NCXBUTTONDOWN;
-                    if !bubble_popup::is_point_inside(handle, x, y) {
+                    if is_xbutton || !bubble_popup::is_point_inside(handle, x, y) {
                         bubble_popup::hide(handle);
                     }
                     if is_xbutton || !window_manager::is_point_inside_overlay(handle, x, y) {

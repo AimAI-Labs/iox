@@ -44,10 +44,10 @@ pub fn to_window_theme(theme: &str) -> Option<tauri::Theme> {
     }
 }
 
-/// 划词浮窗、常驻悬浮球与后台采集窗不参与界面样式装饰：
-/// 浮窗需保持无边框无激活，后台窗全程隐藏。
+/// 划词浮窗、独立弹泡、常驻悬浮球与后台采集窗不参与界面样式装饰：
+/// 浮窗与弹泡需保持无边框无激活，后台窗全程隐藏。
 fn is_style_exempt(label: &str) -> bool {
-    matches!(label, "overlay" | "floating_ball") || label.starts_with("iox_history_")
+    matches!(label, "overlay" | "bubble" | "floating_ball") || label.starts_with("iox_history_")
 }
 
 /// 将配置中的界面样式应用到全部窗口：`windows` 使用系统标题栏与直角边框，
@@ -1874,6 +1874,19 @@ mod tests {
             assert_ne!(input_style & WS_EX_NOREDIRECTIONBITMAP, 0);
             assert_eq!(input_style & WS_EX_NOACTIVATE, 0);
             assert_eq!(IsWindowVisible(hwnd), 0);
+        }
+    }
+
+    #[test]
+    fn style_exemption_protects_overlay_bubble_floating_ball_and_history_collectors() {
+        for label in ["overlay", "bubble", "floating_ball", "iox_history_1"] {
+            assert!(is_style_exempt(label), "{label} must stay exempt");
+        }
+        for label in ["main", "history", "web_hub", "web_win_demo"] {
+            assert!(
+                !is_style_exempt(label),
+                "{label} must receive window chrome"
+            );
         }
     }
 }

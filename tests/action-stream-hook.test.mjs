@@ -241,3 +241,14 @@ test('the provider selected for the turn is forwarded with its model and reasoni
   assert.equal(request.reasoningEffort, 'high');
   assert.equal(h.workspace.getSnapshot().active.turns.at(-1).providerId, 'chosen');
 });
+
+test('pinned popup quote and no-text actions focus the overlay card for keyboard input', async (t) => {
+  const h = mountActionStream({ isPinned: true, config: {
+    actions: [{ id: 'a', actionType: 'api', enabled: true, providerId: 'p' }],
+    providers: [{ id: 'p', models: ['model'] }],
+  } });
+  t.after(h.unmount);
+  await h.hook.handleBubbleAction('a', 'hello', 'quote');
+  await h.hook.handleBubbleAction('a', '', 'noText');
+  assert.equal(h.calls.filter(c => c.command === 'focus_overlay').length, 2);
+});

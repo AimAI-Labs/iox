@@ -320,6 +320,11 @@ fn toggle_maximize_overlay(app: AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
+fn focus_overlay(app: AppHandle) {
+    overlay::focus(&app);
+}
+
+#[tauri::command]
 fn show_main_window(app: AppHandle, target_tab: Option<String>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
         if let Ok(hwnd) = window.hwnd() {
@@ -864,10 +869,13 @@ pub fn run() {
                 }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                // 设置与历史窗口都是常驻隐藏，关闭只隐藏，保留界面状态
+                // 设置与历史窗口都是常驻隐藏，关闭只隐藏，保留界面状态；弹泡同样防误销毁
                 if matches!(window.label(), "main" | "history") {
                     api.prevent_close();
                     let _ = window.hide();
+                } else if window.label() == "bubble" {
+                    api.prevent_close();
+                    bubble_popup::hide(window.app_handle());
                 }
             }
         })
@@ -883,6 +891,7 @@ pub fn run() {
             trigger_web_file_action,
             cancel_action,
             layout_overlay,
+            focus_overlay,
             toggle_maximize_overlay,
             hide_overlay,
             hide_bubble_popup,

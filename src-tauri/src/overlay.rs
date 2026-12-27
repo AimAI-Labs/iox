@@ -8,7 +8,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::window_manager;
 
@@ -158,6 +158,21 @@ pub fn close(app: &AppHandle) {
     HIDE_GENERATION.supersede();
     set_mode(Mode::Bubble);
     window_manager::hide_overlay(app);
+}
+
+/// 激活可见的悬浮窗并移交键盘焦点，不改动尺寸、位置或最大化状态。
+pub fn focus(app: &AppHandle) {
+    if !window_manager::overlay_is_visible(app) {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("overlay") {
+        if let Ok(hwnd) = window.hwnd() {
+            let hwnd_raw = hwnd.0 as _;
+            window_manager::remove_no_activate_style(hwnd_raw);
+            window_manager::bring_window_to_foreground(hwnd_raw);
+        }
+        let _ = window.set_focus();
+    }
 }
 
 /// 键盘钩子的退场入口：钩子只上报「按下的是不是 Esc」。
