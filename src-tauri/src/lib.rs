@@ -870,6 +870,7 @@ fn focus_floating_ball_input(app: AppHandle) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
             let config = config::ConfigStore::load(Box::new(TauriConfigPublisher {
@@ -1003,6 +1004,9 @@ pub fn run() {
             get_site_presets,
             update::check_for_updates,
             update::get_update_status,
+            update::get_update_progress,
+            update::download_and_install_update,
+            update::cancel_update_download,
             link_metadata::fetch_link_metadata,
             start_window_picker,
             cancel_window_picker,
