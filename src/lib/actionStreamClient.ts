@@ -40,26 +40,27 @@ interface Execution {
   cancellation?: Promise<void>;
 }
 
-/** Owns the view's execution identity; transport and React state stay at its seam. */
+/** One live request per action, matching AiManager. All tabs share the listeners. */
 export function createActionStreamClient(options: StreamClientOptions) {
-  let current: Execution | null = null;
+  const executions = new Map<string, Execution>();
   let disposed = false;
   let connection: Promise<void> | undefined;
   const unlisteners = new Set<() => void>();
   const starts = new Map<string, Promise<void>>();
 
-  const owns = (execution: Execution) => !disposed && current === execution && !execution.terminal;
+  const owns = (execution: Execution) =>
+    !disposed && executions.get(execution.actionId) === execution && !execution.terminal;
 
   function finish(execution: Execution, error?: string, canceled = false) {
     if (!owns(execution)) return;
     execution.terminal = true;
-    current = null;
+    executions.delete(execution.actionId);
     if (error !== undefined) options.onError(error, execution.owner);
     else options.onDone(canceled, execution.owner);
   }
 
   function receive(kind: 'token' | 'done' | 'error', payload: StreamPayload) {
-    const execution = current;
+    const execution = executions.get(payload?.actionId);
     if (!execution || !owns(execution) || !execution.submitted ||
         payload?.actionId !== execution.actionId || payload.requestId !== execution.requestId) return;
     if (kind === 'token' && typeof payload.token === 'string') options.onToken(payload.token, execution.owner);
@@ -114,7 +115,7 @@ export function createActionStreamClient(options: StreamClientOptions) {
 
   async function start(args: ActionStreamRequest, prepare?: () => Promise<void>, owner?: string): Promise<void> {
     if (disposed) return;
-    const previous = current;
+    const previous = executions.get(args.actionId);
     let settle!: () => void;
     const execution: Execution = {
       owner,
@@ -127,8 +128,12 @@ export function createActionStreamClient(options: StreamClientOptions) {
       settled: new Promise<void>((resolve) => { settle = resolve; }),
       settle: () => settle(),
     };
-    current = execution;
-    if (previous?.actionId === args.actionId) void cancelExecution(previous);
+    executions.set(args.actionId, execution);
+    if (previous) {
+      // Revoke ownership before cancellation. A late terminal event cannot finish the new tab.
+      void cancelExecution(previous);
+      if (previous.owner) options.onDone(true, previous.owner);
+    }
 
     try {
       await connect();
@@ -163,10 +168,14 @@ export function createActionStreamClient(options: StreamClientOptions) {
     }
   }
 
-  function detach(cancel = true): Promise<void> {
-    const execution = current;
-    current = null;
-    return execution && cancel ? cancelExecution(execution) : Promise.resolve();
+  async function detach(cancel = true, keep?: ReadonlySet<string>): Promise<void> {
+    const pending = [];
+    for (const execution of Array.from(executions.values())) {
+      if (execution.owner && keep?.has(execution.owner)) continue;
+      executions.delete(execution.actionId);
+      if (cancel) pending.push(cancelExecution(execution));
+    }
+    await Promise.all(pending);
   }
 
   function dispose() {
@@ -178,10 +187,12 @@ export function createActionStreamClient(options: StreamClientOptions) {
   return {
     connect,
     start,
-    cancel: () => current ? cancelExecution(current) : Promise.resolve(),
+    cancel: (owner?: string) => {
+      const execution = Array.from(executions.values()).find((item) => item.owner === owner);
+      return execution ? cancelExecution(execution) : Promise.resolve();
+    },
     detach,
     dispose,
-    get activeActionId() { return current?.actionId; },
   };
 }
 

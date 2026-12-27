@@ -40,25 +40,32 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     const client = getStreamClient();
     void client.connect().catch(() => {});
     return () => {
-      workspace.stop();
+      workspace.stopAll();
       client.dispose();
       if (clientRef.current === client) clientRef.current = null;
     };
   }, [getStreamClient, workspace]);
 
   const handleDetachStream = useCallback(() => {
-    workspace.stop();
+    workspace.stopAll();
     void clientRef.current?.detach();
+  }, [workspace]);
+
+  // A navigation can remove background tabs too. Only detach generations the workspace revoked.
+  const detachFinished = useCallback(() => {
+    const live = new Set(workspace.getSnapshot().tabs.flatMap((tab) => tab.generation ? [tab.generation.id] : []));
+    void clientRef.current?.detach(true, live);
   }, [workspace]);
 
   const send = useCallback(async (plan: GenerationPlan | null, prepare?: () => Promise<void>) => {
     if (!plan) return;
+    detachFinished();
     const provider = config?.providers.find((p) => p.id === plan.providerId);
     await getStreamClient().start({ actionId: plan.actionId, text: plan.text,
       modelOverride: plan.modelOverride, providerOverride: plan.providerId, promptOverride: plan.promptOverride,
       ...getThinkingRequestOptions(plan.thinkingMode, provider),
     }, prepare, plan.generationId);
-  }, [config?.providers, getStreamClient]);
+  }, [config?.providers, getStreamClient, detachFinished]);
 
   // 动作绑定的服务商即使已停用也照常执行；停用只影响选择器可见性。
   const defaultModel = (action: ActionConfig) =>
@@ -76,27 +83,23 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     try { await navigator.clipboard.writeText(text); }
     catch (error) { console.warn('Copy action failed:', error); }
   }
-  function detachForeignView() {
-    workspace.stop();
-    void clientRef.current?.detach(false);
-  }
 
   const handleTriggerAction = async (action: ActionConfig) => {
     if (action.actionType === 'copy') {
-      detachForeignView();
+      handleDetachStream();
       if (selectionText) await copyText(selectionText);
       if (!isPinned) executeGracefulHide();
       return;
     }
     if (action.actionType === 'web') {
-      detachForeignView();
+      handleDetachStream();
       if (action.copyToClipboard && selectionText) await copyText(selectionText);
       await triggerWeb(action, selectionText); return;
     }
     const model = defaultModel(action);
     const thinkingMode = workspace.getSnapshot().active?.thinkingMode;
     if (!model.trim()) {
-      void clientRef.current?.detach(clientRef.current.activeActionId === action.id);
+      handleDetachStream();
       const failed = workspace.startInitial(action, model, selectionText, thinkingMode);
       workspace.finish(failed.generationId, { error: `⚠️ ${t('card.noModelAvailable')}` });
       onShowCard();
@@ -109,8 +112,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
 
   const handleTriggerActionWithoutText = async (action: ActionConfig) => {
     if (action.actionType === 'copy') return;
-    workspace.stop();
-    void clientRef.current?.detach(clientRef.current.activeActionId === action.id);
+    handleDetachStream();
     if (action.actionType === 'web') {
       try {
         await invoke('trigger_web_action', { actionId: action.id, text: '', copyToClipboard: false });
@@ -124,8 +126,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
 
   const handleTriggerQuoteAction = async (action: ActionConfig) => {
     if (action.actionType === 'copy') return;
-    workspace.stop();
-    void clientRef.current?.detach(clientRef.current.activeActionId === action.id);
+    handleDetachStream();
     const quote = formatQuoteText(selectionText);
     if (action.actionType === 'web') {
       if (action.copyToClipboard && quote) await copyText(quote);
@@ -136,12 +137,12 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
   };
 
   // 独立弹泡（钉住卡片可见时的划词弹泡）转发来的动作：卡片保持原样，动作在卡片里开新标签。
-  // 刻意不 stop()/detach()：其他标签的流式生成不受打扰；同动作的替换由 AiManager 身份规则处理。
+  // 不同动作继续生成，同动作替换时由流客户端结束旧标签的 generation。
   const handleBubbleAction = async (
     actionId: string, text: string, mode: 'click' | 'quote' | 'noText',
   ) => {
     const action = config?.actions.find((a) => a.id === actionId);
-    if (!action) return;
+    if (!action?.enabled) return;
     const thinkingMode = workspace.getSnapshot().active?.thinkingMode ?? 'quick';
     if (action.actionType === 'copy') { await copyText(text); return; }
     if (mode === 'quote') {
@@ -198,9 +199,8 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
 
   // Domain navigation revokes generation ownership synchronously; cancellation targets the old execution.
   const navigate = (intent: () => void) => {
-    const generation = workspace.getSnapshot().active?.generation?.id;
     intent();
-    if (generation && workspace.getSnapshot().active?.generation?.id !== generation) void clientRef.current?.detach();
+    detachFinished();
   };
   const handleNewChat = () => navigate(() => workspace.newTab());
   const handleSelectTab = (id: string) => navigate(() => workspace.select(id));
@@ -212,7 +212,10 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     const active = workspace.getSnapshot().active;
     if (active) await copyText(exportMarkdown(active, resolvedLanguage));
   };
-  const handleCancel = async () => { await clientRef.current?.cancel(); };
+  const handleCancel = async () => {
+    const owner = workspace.getSnapshot().active?.generation?.id;
+    if (owner) await clientRef.current?.cancel(owner);
+  };
 
   return { handleTriggerAction, handleTriggerActionWithoutText, handleTriggerQuoteAction,
     handleBubbleAction, handleSendFollowUp, handleEditMessage, handleRegenerateCurrentTurn,

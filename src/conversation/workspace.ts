@@ -33,6 +33,11 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
         : turn) });
   }
   function stop() { if (snapshot.active?.generation) finish(snapshot.active.generation.id, { canceled: true }); }
+  function stopAll() {
+    for (const tab of snapshot.tabs) {
+      if (tab.generation) finish(tab.generation.id, { canceled: true });
+    }
+  }
   function start(c: Conversation, kind: ConversationTurn['kind'], prompt: string, preceding: ConversationTurn[], maxTurns: number, navigated = true): GenerationPlan {
     const turn: ConversationTurn = { id: createId(), kind, prompt, answer: '', model: c.selectedModel,
       providerId: c.action.providerId, status: 'streaming' };
@@ -177,7 +182,7 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
       const c = snapshot.tabs.find((tab) => tab.generation?.id === generationId);
       if (c?.generation && token) changed(c, { turns: c.turns.map((turn) => turn.id === c.generation!.turnId ? { ...turn, answer: turn.answer + token } : turn) });
     },
-    finish, stop,
+    finish, stop, stopAll,
     getSaveCandidates: () => snapshot.tabs.filter(saveable).map((c) => c.id),
     beginSave, completeSave, failSave,
     restore(session: ChatSessionData, actions: ActionConfig[]) {
