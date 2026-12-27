@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import {
   Trash2,
   Bot,
@@ -42,7 +42,6 @@ interface ActionCardItemProps {
   onRemove: () => void;
   onDragStart: (e: React.DragEvent) => void;
   onDragOver: (e: React.DragEvent) => void;
-  onDragLeave: (e: React.DragEvent) => void;
   onDragEnd: () => void;
   onDrop: (e: React.DragEvent) => void;
 }
@@ -59,40 +58,56 @@ export const ActionCardItem: React.FC<ActionCardItemProps> = ({
   onRemove,
   onDragStart,
   onDragOver,
-  onDragLeave,
   onDragEnd,
   onDrop,
 }) => {
   const { t, resolvedLanguage } = useTranslation();
   const isZh = resolvedLanguage === 'zh';
+  const cardRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const dragTip = isZh ? "按住拖拽调整排序" : "Drag to reorder";
+
+  const handleDragStart = (e: React.DragEvent) => {
+    const dragPreviewEl = isCollapsed ? cardRef.current : headerRef.current;
+    if (dragPreviewEl && typeof e.dataTransfer?.setDragImage === "function") {
+      const rect = dragPreviewEl.getBoundingClientRect();
+      const offsetX = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+      const offsetY = Math.max(0, Math.min(e.clientY - rect.top, rect.height));
+      e.dataTransfer.setDragImage(dragPreviewEl, offsetX, offsetY);
+    }
+    onDragStart(e);
+  };
 
   return (
     <div
       onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
       onDrop={onDrop}
       className={cn(
         "relative transition-all duration-150 rounded-xl",
-        isDragging && "opacity-30 scale-[0.98] border-2 border-dashed border-primary/60",
+        isDragging && "opacity-30 scale-[0.98] outline-2 outline-dashed outline-primary/60 -outline-offset-2",
         isDragOver && dropPosition === "top" && "before:absolute before:-top-1.5 before:left-0 before:right-0 before:h-0.5 before:bg-primary before:rounded-full before:z-20 before:shadow-xs",
         isDragOver && dropPosition === "bottom" && "after:absolute after:-bottom-1.5 after:left-0 after:right-0 after:h-0.5 after:bg-primary after:rounded-full after:z-20 after:shadow-xs"
       )}
     >
       <Card
+        ref={cardRef}
         className={cn(
           "border-border/60 bg-card/60 hover:border-border/90 transition-all",
           !action.enabled && "opacity-60 bg-muted/10 border-border/40"
         )}
       >
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 py-2.5 px-3.5 border-b border-border/40 bg-muted/20">
+        <CardHeader
+          ref={headerRef}
+          className="flex flex-row items-center justify-between gap-2 space-y-0 py-2.5 px-3.5 border-b border-border/40 bg-muted/20"
+        >
           <div className="flex items-center gap-2 flex-1 min-w-0">
             {/* 拖拽排序指示手柄 */}
             <div
               draggable
-              onDragStart={onDragStart}
+              onDragStart={handleDragStart}
               onDragEnd={onDragEnd}
-              className="cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground p-0.5 rounded hover:bg-muted/60 transition-colors shrink-0"
-              title={isZh ? "按住拖拽调整排序" : "Drag to reorder"}
+              className="cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground p-0.5 rounded hover:bg-muted/60 transition-colors shrink-0 select-none"
+              title={dragTip}
             >
               <GripVertical size={13} />
             </div>
@@ -130,18 +145,26 @@ export const ActionCardItem: React.FC<ActionCardItemProps> = ({
               placeholder={t('settings.actions.actionName')}
             />
 
-            {/* 动作类型标识 Badge */}
-            <span
-              className={cn(
-                "text-[10px] px-1.5 py-0.5 rounded font-mono font-medium shrink-0",
-                action.actionType === "api" && "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20",
-                action.actionType === "edit" && "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20",
-                action.actionType === "web" && "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20",
-                action.actionType === "copy" && "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-              )}
+            {/* 动作类型标识与卡片头部空白拖拽区 */}
+            <div
+              draggable
+              onDragStart={handleDragStart}
+              onDragEnd={onDragEnd}
+              className="flex items-center flex-1 min-w-0 self-stretch -my-2.5 py-2.5 cursor-grab active:cursor-grabbing select-none"
+              title={dragTip}
             >
-              {action.actionType === "edit" ? t('settings.actions.editType') : action.actionType === "api" ? (isZh ? "API 流式" : "API Stream") : action.actionType === "web" ? (isZh ? "Web 官网" : "Web Hub") : (isZh ? "复制" : "Copy")}
-            </span>
+              <span
+                className={cn(
+                  "text-[10px] px-1.5 py-0.5 rounded font-mono font-medium shrink-0",
+                  action.actionType === "api" && "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20",
+                  action.actionType === "edit" && "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20",
+                  action.actionType === "web" && "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20",
+                  action.actionType === "copy" && "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                )}
+              >
+                {action.actionType === "edit" ? t('settings.actions.editType') : action.actionType === "api" ? (isZh ? "API 流式" : "API Stream") : action.actionType === "web" ? (isZh ? "Web 官网" : "Web Hub") : (isZh ? "复制" : "Copy")}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
