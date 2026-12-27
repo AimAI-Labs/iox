@@ -59,12 +59,30 @@ test('normal and pinned selections retain distinct live handles, history and rev
   const [a, b] = h.workspace.getSnapshot().tabs;
   assert.equal(a.editSelectionId, 7);
   assert.equal(b.editSelectionId, 8);
-  const saved = h.workspace.beginSave(b.id).data;
+  const pending = h.workspace.beginSave(b.id);
+  const saved = pending.data;
   assert.ok(!JSON.stringify(saved).includes('editSelectionId'));
+  h.workspace.completeSave(pending.ticket, 'saved-edit');
   const restored = createConversationWorkspace();
   restored.restore(saved, []);
   assert.equal(restored.getSnapshot().active.action.actionType, 'edit');
   assert.equal(restored.getSnapshot().active.editSelectionId, undefined);
+  const revBeforeApply = h.workspace.getSnapshot().tabs[1].revision;
+  h.workspace.markEditApplied(b.id, b.turns[0].id);
+  assert.equal(h.workspace.getSnapshot().tabs[1].editSelectionId, undefined);
+  assert.equal(h.workspace.getSnapshot().tabs[1].appliedEditTurnId, b.turns[0].id);
+  assert.equal(h.workspace.getSnapshot().tabs[1].revision, revBeforeApply);
+  h.workspace.chooseModel('model-2');
+  assert.ok(!JSON.stringify(h.workspace.beginSave(b.id).data).includes('appliedEditTurnId'));
   h.workspace.edit(0, 'different text', 5);
   assert.equal(h.workspace.getSnapshot().active.editSelectionId, undefined);
+  assert.equal(h.workspace.getSnapshot().active.appliedEditTurnId, undefined);
+});
+
+test('thinking parser preserves leading indentation after closing think tag', async () => {
+  const { parseThinkingAndMain } = await load('lib/thinkingParser');
+  const parsed = parseThinkingAndMain('<think>check spacing</think>\n    indented line');
+  assert.equal(parsed.thinkingText, 'check spacing');
+  assert.equal(parsed.mainText, '    indented line');
+  assert.equal(parsed.isThinking, false);
 });

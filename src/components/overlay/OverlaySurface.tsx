@@ -157,6 +157,8 @@ export function OverlaySurface({ config, updateConfig }: OverlaySurfaceProps) {
           onPinToggle={overlay.handlePinToggle}
           onClose={overlay.handleClose}
           onResetSize={overlay.handleResetCardSize}
+          onEditApplied={overlay.handleEditApplied}
+          onEditExpired={overlay.handleEditExpired}
         />
       ) : null}
     </div>

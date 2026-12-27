@@ -3,20 +3,33 @@ import assert from 'node:assert/strict';
 import { mountConversationView, nodes } from './helpers/conversation-view.mjs';
 const action={id:'a',name:'Action',icon:'Sparkles',providerId:'p'};
 
-test('only a finished editing selection can preview replacement, never reasoning, partial or follow-up text', () => {
+test('finished editing selection and follow-up turns preview replacement against original text while keeping applied state', () => {
   const editing = { ...action, actionType: 'edit' };
-  const input = { action: editing, selectedText: 'old', editSelectionId: 42 };
-  const selected = turn({ kind: 'selection', prompt: 'old', answer: '<think>reasoning</think>new' });
+  const input = { action: editing, selectedText: '  old', editSelectionId: 42 };
+  const selected = turn({ kind: 'selection', prompt: '  old', answer: '<think>reasoning</think>\n  new' });
   const { view } = mount(conversation({ ...input, turns: [selected] }));
   const preview = nodes(view.tree, 'EditPreview')[0].props;
-  assert.equal(preview.original, 'old');
-  assert.equal(preview.corrected, 'new');
+  assert.equal(preview.original, '  old');
+  assert.equal(preview.corrected, '  new');
   assert.equal(preview.selectionId, 42);
+  assert.equal(preview.applied, false);
+
+  const followUp = turn({ id: 't2', kind: 'followUp', prompt: 'make formal', answer: '  formal' });
+  view.render({ conversation: conversation({ ...input, turns: [selected, followUp], appliedEditTurnId: 't2' }) });
+  const previews = nodes(view.tree, 'EditPreview');
+  assert.equal(previews.length, 2);
+  assert.equal(previews[1].props.original, '  old');
+  assert.equal(previews[1].props.corrected, '  formal');
+  assert.equal(previews[1].props.applied, true);
+  assert.equal(previews[1].props.selectionId, undefined);
+
   for (const patch of [{ status: 'streaming' }, { status: 'canceled' }, { status: 'error' },
-    { answer: '<think>unfinished' }, { answer: '   ' }, { kind: 'followUp' }]) {
+    { answer: '<think>unfinished' }, { answer: '   ' }]) {
     view.render({ conversation: conversation({ ...input, turns: [{ ...selected, ...patch }] }) });
     assert.equal(nodes(view.tree, 'EditPreview').length, 0);
   }
+  view.render({ conversation: conversation({ ...input, selectedText: '', turns: [{ ...selected, kind: 'followUp' }] }) });
+  assert.equal(nodes(view.tree, 'EditPreview').length, 0);
 });
 const turn=(patch={})=>({id:'t1',kind:'followUp',prompt:'question',answer:'literal\n\n---\n**追问：** still answer\n\n<!-- iox:answer -->\n\ntext',model:'historic',duration:1.7,status:'complete',...patch});
 const conversation=(patch={})=>({id:'c1',action,selectedText:'',selectedModel:'current',thinkingMode:'quick',initialInput:'',turns:[turn()],generation:null,error:null,...patch});

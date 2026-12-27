@@ -173,8 +173,18 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
       const c = snapshot.active;
       if (!c || c.generation || !prompt.trim() || !c.selectedModel.trim() || !Number.isInteger(index) || index < 0 || index >= c.turns.length) return null;
       if (c.turns[index].kind === 'selection' && (!c.selectedText || !c.turns[index].prompt)) return null;
-      const source = c.turns[index].kind === 'selection' ? { ...c, editSelectionId: undefined } : c;
+      const source = c.turns[index].kind === 'selection' ? { ...c, editSelectionId: undefined, appliedEditTurnId: undefined } : c;
       return start(source, c.turns[index].kind, prompt, c.turns.slice(0, index), maxTurns);
+    },
+    markEditApplied(conversationId: string, turnId: string) {
+      const c = snapshot.tabs.find((tab) => tab.id === conversationId);
+      if (!c || (c.editSelectionId === undefined && c.appliedEditTurnId === turnId)) return;
+      replace({ ...c, editSelectionId: undefined, appliedEditTurnId: turnId });
+    },
+    clearEditSelection(conversationId: string) {
+      const c = snapshot.tabs.find((tab) => tab.id === conversationId);
+      if (!c || c.editSelectionId === undefined) return;
+      replace({ ...c, editSelectionId: undefined });
     },
     regenerate(maxTurns: number): GenerationPlan | null {
       if (!snapshot.active || !snapshot.active.turns.length || !snapshot.active.selectedModel.trim()) return null;

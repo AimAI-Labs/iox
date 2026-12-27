@@ -97,11 +97,12 @@ export function decodeSession(session: ChatSessionData, actions: ActionConfig[],
 
 export function generationText(conversation: Conversation, turn: ConversationTurn, preceding: ConversationTurn[], maxTurns: number): string {
   return turn.kind === 'selection' ? turn.prompt
-    : buildFollowUpPrompt(historyContext(preceding, maxTurns), conversation.selectedText, turn.prompt);
+    : buildFollowUpPrompt(historyContext(preceding, maxTurns), conversation.selectedText, turn.prompt, conversation.action.actionType === 'edit');
 }
 
 /** 只使用调用方传入的历史，避免编辑重发时混入被替换轮次及后续内容。 */
-function buildFollowUpPrompt(history: string, selectedText: string, prompt: string): string {
+function buildFollowUpPrompt(history: string, selectedText: string, prompt: string, isEdit = false): string {
   const selection = selectedText ? `原始选中文本：\n${selectedText}\n\n` : '';
-  return `${selection}前序对话：\n${history}\n\n最新追问：\n${prompt}`;
+  const suffix = isEdit && selectedText ? '\n\n请基于原始选中文本按最新追问修订，仅输出完整的修订后正文，不加解释或代码围栏。' : '';
+  return `${selection}前序对话：\n${history}\n\n最新追问：\n${prompt}${suffix}`;
 }

@@ -42,6 +42,8 @@ export interface PendingConversationSave {
 export interface Conversation {
   /** Only the live selection can authorize a replacement. Never persist this handle. */
   editSelectionId?: number;
+  /** Runtime marker keeping the applied state across tab switches. Never persist. */
+  appliedEditTurnId?: string;
   id: string;
   title: string;
   action: ActionConfig;

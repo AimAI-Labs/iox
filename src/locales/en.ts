@@ -57,7 +57,9 @@ export const en: TranslationTree = {
     edit: {
       changes: 'Changes',
       added: '{count} insertions',
+      addedOne: '{count} insertion',
       removed: '{count} deletions',
+      removedOne: '{count} deletion',
       copy: 'Copy revision',
       revised: 'Revised',
       original: 'Original',
@@ -65,6 +67,7 @@ export const en: TranslationTree = {
       applying: 'Replacing…',
       applied: 'Replaced',
       unchanged: 'No changes needed.',
+      modifiersHeld: 'Release Ctrl, Shift, or Alt, then try replacing again.',
       changed: 'The selection changed or expired. Select the text again or copy the revision.',
       failed: 'Could not verify the replacement. Check the source and copy the revision if needed.',
       copyOnly: 'Direct replacement is unavailable.',

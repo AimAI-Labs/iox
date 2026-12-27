@@ -10,35 +10,62 @@ interface Props {
   original: string;
   corrected: string;
   selectionId?: number;
+  applied?: boolean;
+  readOnly?: boolean;
+  onApplied?: () => void;
+  onExpired?: () => void;
 }
 
-export function EditPreview({ original, corrected, selectionId }: Props) {
+export function EditPreview({
+  original,
+  corrected,
+  selectionId,
+  applied = false,
+  readOnly = false,
+  onApplied,
+  onExpired,
+}: Props) {
   const { t } = useTranslation();
   const { copy, copied } = useCopyFeedback();
   const [view, setView] = useState<'changes' | 'revised' | 'original'>('changes');
-  const [status, setStatus] = useState<'ready' | 'pending' | 'applied' | 'changed' | 'failed'>('ready');
+  const [status, setStatus] = useState<'ready' | 'pending' | 'applied' | 'modifiers' | 'changed' | 'failed'>('ready');
   const before = lineEndings(original);
   const after = lineEndings(corrected);
   const same = before === after;
   const spans = useMemo(() => editSpans(before, after), [before, after]);
   const added = spans.filter(span => span.kind === 'add').length;
   const removed = spans.filter(span => span.kind === 'remove').length;
+  const showApplied = applied || status === 'applied';
+  const canRetryReplace = status === 'ready' || status === 'modifiers';
+  const showReplace = !readOnly && !same && (showApplied || (Boolean(selectionId) && (canRetryReplace || status === 'pending')));
 
   const replace = async () => {
-    if (!selectionId || status !== 'ready' || same || !after.trim()) return;
+    if (!selectionId || showApplied || !canRetryReplace || same || !after.trim()) return;
     setStatus('pending');
     try {
       await invoke('replace_selection', { selectionId, original, corrected });
       setStatus('applied');
+      onApplied?.();
     } catch (error) {
-      setStatus(error === 'selectionChanged' ? 'changed' : 'failed');
+      if (error === 'modifiersHeld') {
+        setStatus('modifiers');
+      } else if (error === 'selectionChanged') {
+        setStatus('changed');
+        onExpired?.();
+      } else {
+        setStatus('failed');
+      }
     }
   };
 
   const notice = same ? t('card.edit.unchanged')
+    : showApplied ? ''
+    : status === 'modifiers' ? t('card.edit.modifiersHeld')
     : status === 'changed' ? t('card.edit.changed')
     : status === 'failed' ? t('card.edit.failed')
-    : !selectionId ? t('card.edit.copyOnly') : '';
+    : (!readOnly && !selectionId) ? t('card.edit.copyOnly') : '';
+
+  const showCopy = !same && (readOnly || (!showReplace && !showApplied));
 
   return (
     <section className="mt-1 overflow-hidden rounded-xl border border-border bg-background/60" aria-label={t('card.edit.changes')}>
@@ -52,8 +79,16 @@ export function EditPreview({ original, corrected, selectionId }: Props) {
         ))}
         {!same && view === 'changes' && (
           <span className="ml-auto flex gap-2 px-1.5 text-xs font-medium tabular-nums">
-            {added > 0 && <span className="text-emerald-700 dark:text-emerald-300" aria-label={t('card.edit.added', { count: added })}>+{added}</span>}
-            {removed > 0 && <span className="text-rose-700 dark:text-rose-300" aria-label={t('card.edit.removed', { count: removed })}>−{removed}</span>}
+            {added > 0 && (
+              <span className="text-emerald-700 dark:text-emerald-300" aria-label={t(added === 1 ? 'card.edit.addedOne' : 'card.edit.added', { count: added })}>
+                +{added}
+              </span>
+            )}
+            {removed > 0 && (
+              <span className="text-rose-700 dark:text-rose-300" aria-label={t(removed === 1 ? 'card.edit.removedOne' : 'card.edit.removed', { count: removed })}>
+                −{removed}
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -63,22 +98,24 @@ export function EditPreview({ original, corrected, selectionId }: Props) {
           : kind === 'add' ? <ins key={i} className="rounded-sm bg-emerald-500/20 px-0.5 text-emerald-800 underline-offset-2 dark:text-emerald-300">{text}</ins>
           : text)}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2 select-none">
-        <span role="status" className="mr-auto text-xs text-ink-3">{notice}</span>
-        {notice && !same && (
-          <button type="button" onClick={() => void copy(corrected)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20">
-            {copied && <Check size={14} />}{t('card.edit.copy')}
-          </button>
-        )}
-        {!notice && (
-          <button type="button" disabled={status !== 'ready'} onClick={replace}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-70">
-            {status === 'applied' ? <Check size={14} /> : <Replace size={14} />}
-            {status === 'applied' ? t('card.edit.applied') : status === 'pending' ? t('card.edit.applying') : t('card.edit.replace')}
-          </button>
-        )}
-      </div>
+      {(notice || showCopy || showReplace) && (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2 select-none">
+          <span role="status" className="mr-auto text-xs text-ink-3">{notice}</span>
+          {showCopy && (
+            <button type="button" onClick={() => void copy(corrected)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20">
+              {copied && <Check size={14} />}{t('card.edit.copy')}
+            </button>
+          )}
+          {showReplace && (
+            <button type="button" disabled={showApplied || status === 'pending'} onClick={replace}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-70">
+              {showApplied ? <Check size={14} /> : <Replace size={14} />}
+              {showApplied ? t('card.edit.applied') : status === 'pending' ? t('card.edit.applying') : t('card.edit.replace')}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

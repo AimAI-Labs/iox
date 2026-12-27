@@ -16,6 +16,7 @@ import { WebSessionsTab } from "@/components/settings/WebSessionsTab";
 import { WebviewTab } from "@/components/settings/WebviewTab";
 import { GeneralTab } from "@/components/settings/GeneralTab";
 import { BlacklistTab } from "@/components/settings/BlacklistTab";
+import { EDIT_PROMPT } from "@/lib/presetActions";
 import { useTranslation } from "@/hooks/useTranslation";
 
 export interface SettingsProps {
@@ -152,13 +153,14 @@ export const Settings: React.FC<SettingsProps> = ({ config, onSave }) => {
     const isIdTaken = formData.actions.some((a) => a.id === baseId);
     const finalId = isIdTaken ? `${baseId}_${Date.now()}` : (preset?.defaultIdPrefix ? baseId : `act_${Date.now()}`);
 
+    const actionType = preset?.actionType || "api";
     const newA: ActionConfig = {
       id: finalId,
       name: preset?.name || t('settings.actions.defaultName'),
       icon: preset?.icon || "Sparkles",
-      actionType: preset?.actionType || "api",
-      providerId: preset?.actionType === "api" || preset?.actionType === "edit" ? (preset.providerId || defaultProviderId) : undefined,
-      promptTemplate: preset?.promptTemplate || (preset?.actionType === "api" ? t('settings.actions.defaultPromptTemplate') : undefined),
+      actionType,
+      providerId: actionType === "api" || actionType === "edit" ? (preset?.providerId || defaultProviderId) : undefined,
+      promptTemplate: preset?.promptTemplate || (actionType === "api" ? t('settings.actions.defaultPromptTemplate') : actionType === "edit" ? EDIT_PROMPT[isZh ? 'zh' : 'en'] : undefined),
       urlTemplate: preset?.urlTemplate || "",
       copyToClipboard: preset?.copyToClipboard ?? false,
       inputSelector: preset?.inputSelector,

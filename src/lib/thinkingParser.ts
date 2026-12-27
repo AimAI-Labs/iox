@@ -67,5 +67,5 @@ export function parseThinkingAndMain(text: string): ParsedThinking {
   const main =
     text.slice(0, openIndex) +
     text.slice(closeIndex + THINKING_CLOSE_TAG.length);
-  return { thinkingText: thinking, mainText: main.trimStart(), isThinking: false };
+  return { thinkingText: thinking, mainText: main.replace(/^(?:\r?\n)+/, ''), isThinking: false };
 }

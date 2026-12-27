@@ -72,6 +72,8 @@ export interface ResultCardProps {
   onPinToggle: () => void;
   onClose: () => void;
   onResetSize?: () => void;
+  onEditApplied?: (turnId: string) => void;
+  onEditExpired?: () => void;
 }
 
 function getSuggestedChips(isZh: boolean) {
@@ -155,12 +157,39 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   onPinToggle,
   onClose,
   onResetSize,
+  onEditApplied,
+  onEditExpired,
 }) => {
   const { action, selectedModel, selectedText, initialInput, thinkingMode, error } = conversation;
   const isLoading = conversation.generation !== null;
   const { t, resolvedLanguage } = useTranslation();
   const isZh = resolvedLanguage === 'zh';
   const suggestedChips = getSuggestedChips(isZh);
+
+  const isPinnedRef = useRef(isPinned);
+  isPinnedRef.current = isPinned;
+  const autoCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearAutoClose = React.useCallback(() => {
+    if (autoCloseTimerRef.current !== null) {
+      clearTimeout(autoCloseTimerRef.current);
+      autoCloseTimerRef.current = null;
+    }
+  }, []);
+  useEffect(() => {
+    if (isPinned) clearAutoClose();
+  }, [isPinned, clearAutoClose]);
+  useEffect(() => clearAutoClose, [conversation.id, clearAutoClose]);
+
+  const handleEditApplied = React.useCallback((turnId: string) => {
+    onEditApplied?.(turnId);
+    if (isPinnedRef.current) return;
+    clearAutoClose();
+    const delay = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 450;
+    autoCloseTimerRef.current = setTimeout(() => {
+      autoCloseTimerRef.current = null;
+      if (!isPinnedRef.current) onClose();
+    }, delay);
+  }, [onEditApplied, onClose, clearAutoClose]);
 
   const { copied, copy } = useCopyFeedback(2000);
   const [followUpInput, setFollowUpInput] = useState(initialInput || '');
@@ -567,7 +596,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
               } = parseThinkingAndMain(turn.rawAssistantText);
 
               const displayTurnModel = turn.model;
-              const editingSelection = action.actionType === 'edit' && turn.kind === 'selection';
+              const editingTurn = action.actionType === 'edit' && Boolean(conversation.selectedText);
               const displayTurnDuration = turn.duration;
 
               return (
@@ -620,11 +649,20 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                       )}
 
                       {/* Markdown 正文 */}
-                      {editingSelection && turn.status === 'complete' && !turnIsThinking && turnMain.trim() ? (
-                        <EditPreview key={turn.id} original={turn.prompt} corrected={turnMain}
-                          selectionId={conversation.editSelectionId} />
-                      ) : editingSelection && turnMain ? (
-                        <div className="whitespace-pre-wrap break-words">{turnMain}</div>
+                      {editingTurn && turn.status === 'complete' && !turnIsThinking && turnMain.trim() ? (
+                        <EditPreview key={turn.id} original={conversation.selectedText} corrected={turnMain}
+                          applied={conversation.appliedEditTurnId === turn.id}
+                          selectionId={conversation.appliedEditTurnId ? undefined : conversation.editSelectionId}
+                          onApplied={() => handleEditApplied(turn.id)}
+                          onExpired={onEditExpired} />
+                      ) : editingTurn && turnMain ? (
+                        <div className="whitespace-pre-wrap break-words">
+                          {turnMain}
+                          <StreamingCursor
+                            active={isLoading && isLast && !turnIsThinking}
+                            className="text-primary"
+                          />
+                        </div>
                       ) : turnMain && (
                         <div className="relative" data-answer-markdown={turn.id}>
                           <MarkdownContent

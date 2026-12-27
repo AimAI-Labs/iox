@@ -55,6 +55,15 @@ export function useOverlayState(config: AppConfig | null) {
   const chatSessions = useChatSessions({ workspace, actions: config?.actions ?? [],
     onNavigation: stream.handleStopActiveStream, onNewSession: stream.handleNewChat });
 
+  const handleEditApplied = (turnId: string) => {
+    const activeId = workspace.getSnapshot().activeId;
+    if (activeId) workspace.markEditApplied(activeId, turnId);
+  };
+  const handleEditExpired = () => {
+    const activeId = workspace.getSnapshot().activeId;
+    if (activeId) workspace.clearEditSelection(activeId);
+  };
+
   return {
     ...state, ...stream, conversation, chatSessions,
     activeTabId: snapshot.activeId,
@@ -62,5 +71,6 @@ export function useOverlayState(config: AppConfig | null) {
     // 视图只读取结构化投影，旧版 streamText 编码不再出现在渲染路径上。
     selectedText: state.mode === 'card' && conversation ? conversation.selectedText : state.selectedText,
     handleClose, handlePinToggle, handleResetCardSize, updateWindowSize,
+    handleEditApplied, handleEditExpired,
   };
 }

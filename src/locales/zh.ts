@@ -55,7 +55,9 @@ export const zh = {
     edit: {
       changes: '修改对比',
       added: '新增 {count} 处',
+      addedOne: '新增 {count} 处',
       removed: '删除 {count} 处',
+      removedOne: '删除 {count} 处',
       copy: '复制修订稿',
       revised: '修订稿',
       original: '原文',
@@ -63,6 +65,7 @@ export const zh = {
       applying: '正在替换…',
       applied: '已替换',
       unchanged: '原文无需修改。',
+      modifiersHeld: '请先松开 Ctrl、Shift 或 Alt 键后再点击替换。',
       changed: '原选区已变化或过期。请重新划词，或复制修订稿。',
       failed: '无法确认替换结果。请检查原文，必要时复制修订稿。',
       copyOnly: '当前无法直接替换原文。',

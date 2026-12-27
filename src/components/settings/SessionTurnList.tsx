@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, FileText } from 'lucide-react';
 import { MarkdownContent } from '@/components/overlay/MarkdownContent';
+import { EditPreview } from '@/components/overlay/EditPreview';
+import { parseThinkingAndMain } from '@/lib/thinkingParser';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useTranslation } from '@/hooks/useTranslation';
 import { cn } from '@/lib/utils';
@@ -129,19 +131,43 @@ export const SessionTurnList: React.FC<SessionTurnListProps> = ({ view, dense = 
               )}
 
               <div className={cn('px-3', dense ? 'py-2' : 'py-2.5')}>
-                {turn.answer ? (
-                  <MarkdownContent
-                    content={turn.answer}
-                    codeBlockWrap
-                    codeBlockLineNumbers
-                    className={cn(
-                      'leading-relaxed text-foreground',
-                      dense ? 'text-[12px]' : 'text-[12.5px]'
-                    )}
-                  />
-                ) : (
-                  <p className="text-[11.5px] italic text-muted-foreground">{t('sessionViewer.emptyAnswer')}</p>
-                )}
+                {(() => {
+                  const { thinkingText, mainText, isThinking } = parseThinkingAndMain(turn.answer);
+                  const showEditDiff =
+                    view.actionType === 'edit' &&
+                    turn.status === 'complete' &&
+                    Boolean(view.selectedText) &&
+                    !isThinking &&
+                    Boolean(mainText.trim());
+                  if (!thinkingText && !mainText) {
+                    return <p className="text-[11.5px] italic text-muted-foreground">{t('sessionViewer.emptyAnswer')}</p>;
+                  }
+                  return (
+                    <>
+                      {thinkingText && (
+                        <details className="mb-2 rounded-lg border border-border/50 bg-muted/20 px-2.5 py-1.5 text-[11.5px] text-muted-foreground">
+                          <summary className="cursor-pointer select-none font-medium">
+                            {t('sessionViewer.meta.thinking')}
+                          </summary>
+                          <p className="mt-1.5 whitespace-pre-wrap break-words leading-relaxed">{thinkingText}</p>
+                        </details>
+                      )}
+                      {showEditDiff ? (
+                        <EditPreview original={view.selectedText} corrected={mainText} readOnly />
+                      ) : mainText ? (
+                        <MarkdownContent
+                          content={mainText}
+                          codeBlockWrap
+                          codeBlockLineNumbers
+                          className={cn(
+                            'leading-relaxed text-foreground',
+                            dense ? 'text-[12px]' : 'text-[12.5px]'
+                          )}
+                        />
+                      ) : null}
+                    </>
+                  );
+                })()}
               </div>
 
               {turn.error && (
