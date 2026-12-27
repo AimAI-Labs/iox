@@ -239,7 +239,8 @@
     "fontSize": 13,
     "codeBlockWrap": false,
     "codeBlockLineNumbers": false,
-    "contextTurns": 5,
+    "contextTurns": 10,
+    "unlimitedContextTurns": false,
     "sendKeyShortcut": "Enter"
   },
   "sync": {

@@ -17,6 +17,9 @@ const {
   DEFAULT_API_CARD_SIZE,
   DEFAULT_AUTO_COLLAPSE_THINKING,
   DEFAULT_CONTEXT_TURNS,
+  DEFAULT_UNLIMITED_CONTEXT_TURNS,
+  MAX_CONTEXT_TURNS,
+  resolveContextTurnsLimit,
   DEFAULT_FILE_DRAG_HOVER_DELAY_MS,
   DEFAULT_FLOATING_BALL_HIDE_DELAY_MS,
   DEFAULT_FLOATING_BALL_HOVER_DELAY_MS,
@@ -59,7 +62,9 @@ test('the zod contract accepts the Rust default config fixture', () => {
 test('shared default constants stay equal to the Rust serialized defaults', () => {
   assert.deepEqual(DEFAULT_API_CARD_SIZE, fixture.apiCard.cardSize);
   assert.deepEqual(DEFAULT_WEB_WINDOW_SIZE, fixture.general.webWindowSize);
+  assert.equal(DEFAULT_CONTEXT_TURNS, 10);
   assert.equal(DEFAULT_CONTEXT_TURNS, fixture.apiCard.contextTurns);
+  assert.equal(DEFAULT_UNLIMITED_CONTEXT_TURNS, fixture.apiCard.unlimitedContextTurns);
   assert.equal(DEFAULT_FONT_SIZE, fixture.apiCard.fontSize);
   assert.equal(DEFAULT_THINKING_OPEN, fixture.apiCard.thinkingDefaultOpen);
   assert.equal(DEFAULT_AUTO_COLLAPSE_THINKING, fixture.apiCard.autoCollapseThinkingOnDone);
@@ -96,6 +101,7 @@ test('legacy omissions get the same defaults as the Rust serde defaults', () => 
   assert.equal(config.general.language, 'auto');
   assert.equal(config.general.overlayOpacity, DEFAULT_OVERLAY_OPACITY);
   assert.equal(config.apiCard.contextTurns, DEFAULT_CONTEXT_TURNS);
+  assert.equal(config.apiCard.unlimitedContextTurns, false);
   assert.equal(config.providers[0].enabled, true);
 });
 
@@ -224,4 +230,37 @@ test('Web wheel pins preserve empty and ordered choices with a legacy default', 
   for (const pins of [['unknown'], ['reload', 'reload'], null, 'reload']) {
     assert.equal(appConfigSchema.safeParse({ ...fixture, general: { ...general, webMenuPinnedActions: pins } }).success, false);
   }
+});
+
+test('contextTurns supports 0, large values, unlimited mode, legacy omissions and rejects invalid values', () => {
+  const apiCard = { ...fixture.apiCard };
+  delete apiCard.unlimitedContextTurns;
+  const legacy = parseOrFail({ ...fixture, apiCard: { ...apiCard, contextTurns: 5 } });
+  assert.equal(legacy.apiCard.contextTurns, 5);
+  assert.equal(legacy.apiCard.unlimitedContextTurns, false);
+
+  for (const turns of [0, 25, 1000, MAX_CONTEXT_TURNS]) {
+    for (const unlimitedContextTurns of [false, true]) {
+      const parsed = parseOrFail({
+        ...fixture,
+        apiCard: { ...fixture.apiCard, contextTurns: turns, unlimitedContextTurns },
+      });
+      const roundTripped = parseOrFail(JSON.parse(JSON.stringify(parsed)));
+      assert.equal(roundTripped.apiCard.contextTurns, turns);
+      assert.equal(roundTripped.apiCard.unlimitedContextTurns, unlimitedContextTurns);
+    }
+  }
+
+  for (const invalid of [-1, 1.5, MAX_CONTEXT_TURNS + 1, '10', null]) {
+    assert.equal(appConfigSchema.safeParse({
+      ...fixture,
+      apiCard: { ...fixture.apiCard, contextTurns: invalid },
+    }).success, false, `contextTurns ${invalid} must be rejected`);
+  }
+
+  assert.equal(resolveContextTurnsLimit(undefined), 10);
+  assert.equal(resolveContextTurnsLimit({ contextTurns: 0, unlimitedContextTurns: false }), 0);
+  assert.equal(resolveContextTurnsLimit({ contextTurns: 25, unlimitedContextTurns: false }), 25);
+  assert.equal(resolveContextTurnsLimit({ contextTurns: 0, unlimitedContextTurns: true }), null);
+  assert.equal(resolveContextTurnsLimit({ contextTurns: 25, unlimitedContextTurns: true }), null);
 });

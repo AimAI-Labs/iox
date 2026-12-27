@@ -20,7 +20,10 @@ export const webMenuActionIdSchema = z.enum(WEB_MENU_ACTION_IDS);
 export type WebMenuActionId = z.infer<typeof webMenuActionIdSchema>;
 export const DEFAULT_WEB_MENU_PINNED_ACTIONS: WebMenuActionId[] = ['reload', 'openExternal', 'history', 'minimize'];
 export const DEFAULT_OVERLAY_OPACITY = 90;
-export const DEFAULT_CONTEXT_TURNS = 5;
+export const DEFAULT_CONTEXT_TURNS = 10;
+export const DEFAULT_UNLIMITED_CONTEXT_TURNS = false;
+/** 与 Rust `u32::MAX` 对齐，避免超大数值导致后端反序列化失败，不做业务上限限制。 */
+export const MAX_CONTEXT_TURNS = 0xffff_ffff;
 export const DEFAULT_FONT_SIZE = 13;
 export const DEFAULT_THINKING_OPEN = true;
 export const DEFAULT_AUTO_COLLAPSE_THINKING = true;
@@ -141,10 +144,19 @@ export const apiCardConfigSchema = z.object({
   fontSize: z.number().int().positive().default(DEFAULT_FONT_SIZE),
   codeBlockWrap: z.boolean().default(false),
   codeBlockLineNumbers: z.boolean().default(false),
-  contextTurns: z.number().int().nonnegative().default(DEFAULT_CONTEXT_TURNS),
+  contextTurns: z.number().int().min(0).max(MAX_CONTEXT_TURNS).default(DEFAULT_CONTEXT_TURNS),
+  unlimitedContextTurns: z.boolean().default(DEFAULT_UNLIMITED_CONTEXT_TURNS),
   sendKeyShortcut: sendKeyShortcutSchema.default(DEFAULT_SEND_KEY_SHORTCUT),
 });
 export type ApiCardConfig = z.infer<typeof apiCardConfigSchema>;
+
+/** 解析运行期上下文轮数上限；开启不限制时返回 null（携带全部历史）。 */
+export function resolveContextTurnsLimit(
+  apiCard?: Partial<Pick<ApiCardConfig, 'contextTurns' | 'unlimitedContextTurns'>> | null,
+): number | null {
+  if (apiCard?.unlimitedContextTurns) return null;
+  return apiCard?.contextTurns ?? DEFAULT_CONTEXT_TURNS;
+}
 
 export const pgSslModeSchema = z.enum(['disable', 'prefer', 'require']);
 export type PgSslMode = z.infer<typeof pgSslModeSchema>;

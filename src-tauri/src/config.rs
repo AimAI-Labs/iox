@@ -396,7 +396,7 @@ fn default_font_size() -> u32 {
 }
 
 fn default_context_turns() -> u32 {
-    5
+    10
 }
 
 fn default_send_shortcut() -> String {
@@ -426,6 +426,8 @@ pub struct ApiCardConfig {
     pub code_block_line_numbers: bool,
     #[serde(default = "default_context_turns")]
     pub context_turns: u32,
+    #[serde(default)]
+    pub unlimited_context_turns: bool,
     #[serde(default = "default_send_shortcut")]
     pub send_key_shortcut: String,
 }
@@ -442,7 +444,8 @@ impl Default for ApiCardConfig {
             font_size: 13,
             code_block_wrap: false,
             code_block_line_numbers: false,
-            context_turns: 5,
+            context_turns: 10,
+            unlimited_context_turns: false,
             send_key_shortcut: "Enter".to_string(),
         }
     }
@@ -1854,7 +1857,8 @@ mod tests {
         assert_eq!(default_config.api_card.font_size, 13);
         assert!(!default_config.api_card.code_block_wrap);
         assert!(!default_config.api_card.code_block_line_numbers);
-        assert_eq!(default_config.api_card.context_turns, 5);
+        assert_eq!(default_config.api_card.context_turns, 10);
+        assert!(!default_config.api_card.unlimited_context_turns);
         assert_eq!(default_config.api_card.send_key_shortcut, "Enter");
     }
 
@@ -2442,6 +2446,35 @@ mod file_selection_config_tests {
         assert_eq!(loaded.sync.port, 5432);
         assert_eq!(loaded.sync.namespace, "default");
         assert_eq!(super::normalize_pg_ssl_mode("REQUIRE"), "require");
+    }
+
+    #[test]
+    fn context_turns_defaults_legacy_and_unlimited_round_trip() {
+        let default_json = serde_json::to_value(super::AppConfig::default()).unwrap();
+        assert_eq!(default_json["apiCard"]["contextTurns"], 10);
+        assert_eq!(default_json["apiCard"]["unlimitedContextTurns"], false);
+
+        for legacy_turns in [0_u32, 5_u32] {
+            let mut json = default_json.clone();
+            json["apiCard"]
+                .as_object_mut()
+                .unwrap()
+                .remove("unlimitedContextTurns");
+            json["apiCard"]["contextTurns"] = serde_json::json!(legacy_turns);
+            let legacy: super::AppConfig = serde_json::from_value(json).unwrap();
+            assert_eq!(legacy.api_card.context_turns, legacy_turns);
+            assert!(!legacy.api_card.unlimited_context_turns);
+        }
+
+        for turns in [100_u32, 1000_u32] {
+            let mut json = default_json.clone();
+            json["apiCard"]["contextTurns"] = serde_json::json!(turns);
+            json["apiCard"]["unlimitedContextTurns"] = serde_json::json!(true);
+            let custom: super::AppConfig = serde_json::from_value(json).unwrap();
+            let saved = serde_json::to_value(custom).unwrap();
+            assert_eq!(saved["apiCard"]["contextTurns"], turns);
+            assert_eq!(saved["apiCard"]["unlimitedContextTurns"], true);
+        }
     }
 
     #[test]
