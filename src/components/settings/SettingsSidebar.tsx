@@ -1,5 +1,23 @@
 import React from "react";
-import { Cpu, Zap, Layers, MessageSquare, MessagesSquare, Globe, Sliders, Shield, Save, Code, Database, RefreshCw, ArrowUpRight, Copy, Check } from "lucide-react";
+import {
+  Cpu,
+  Zap,
+  Layers,
+  MessageSquare,
+  MessagesSquare,
+  Globe,
+  Sliders,
+  Shield,
+  Save,
+  Code,
+  Database,
+  RefreshCw,
+  ArrowUpRight,
+  Copy,
+  Check,
+  Download,
+  X,
+} from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
@@ -9,7 +27,7 @@ import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useUpdateCheck } from "@/hooks/useUpdateCheck";
 import { cn } from "@/lib/utils";
-import { presentUpdateStatus, type UpdateTone } from "@/lib/updatePresentation";
+import { mapUpdateErrorKey, presentUpdateStatus, type UpdateTone } from "@/lib/updatePresentation";
 import { SettingsTab } from "@/types/config";
 
 export type { SettingsTab };
@@ -36,16 +54,29 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
   onSave,
 }) => {
   const { t, resolvedLanguage } = useTranslation();
-  const { version, status, checking, check } = useUpdateCheck();
+  const {
+    version,
+    status,
+    progress,
+    checking,
+    check,
+    installUpdate,
+    cancelDownload,
+  } = useUpdateCheck();
   const { copied, copy } = useCopyFeedback();
   const displayVersion = version || status?.currentVersion || '';
-  const presentation = presentUpdateStatus(status, checking, Date.now(), resolvedLanguage);
+  const presentation = presentUpdateStatus(status, checking, Date.now(), resolvedLanguage, progress);
   const badgeLabel = t(presentation.badgeKey);
   const detail = t(presentation.detailKey, presentation.detailParams);
   const tone = toneStyles[presentation.tone];
   const copyLabel = copied ? t('settings.update.versionCopied') : t('settings.update.copyVersion');
   const releaseLabel = t('settings.update.openRelease');
   const checkLabel = t('settings.update.check');
+  const cancelLabel = t('settings.update.cancelDownload');
+  const actionLabel = presentation.isRetry
+    ? t('settings.update.retryUpdate')
+    : t('settings.update.downloadAndInstall');
+  const busyUpdating = presentation.isDownloading || presentation.isInstalling;
 
   const handleCopyVersion = async () => {
     if (!displayVersion) return;
@@ -60,15 +91,48 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
     void openUrl(url).catch(() => {});
   };
 
+  const handleInstallUpdate = async () => {
+    try {
+      await installUpdate();
+    } catch (error) {
+      const code = typeof error === 'string' ? error : 'unknown';
+      toast.error(t('settings.update.downloadFailed'), {
+        description: t(mapUpdateErrorKey(code)),
+        action: { label: t('settings.update.openRelease'), onClick: handleOpenRelease },
+      });
+    }
+  };
+
+  const handleCancelDownload = async () => {
+    try {
+      const canceled = await cancelDownload();
+      if (canceled) {
+        toast.info(t('settings.update.downloadCanceled'));
+      }
+    } catch {
+      // 取消请求失败时保持由后端事件驱动最终状态
+    }
+  };
+
   const handleCheckUpdate = async () => {
     try {
       const result = await check();
       if (!result) return;
       if (result.state === 'available' && result.latestVersion) {
-        toast.success(t('settings.update.available'), {
-          description: `v${result.latestVersion}`,
-          action: { label: t('settings.update.openRelease'), onClick: handleOpenRelease },
-        });
+        if (result.installable) {
+          toast.success(t('settings.update.available'), {
+            description: `v${result.latestVersion}`,
+            action: {
+              label: t('settings.update.downloadAndInstall'),
+              onClick: () => { void handleInstallUpdate(); },
+            },
+          });
+        } else {
+          toast.success(t('settings.update.available'), {
+            description: `v${result.latestVersion}`,
+            action: { label: t('settings.update.openRelease'), onClick: handleOpenRelease },
+          });
+        }
       } else if (result.state === 'current') {
         toast.success(t('settings.update.latest'));
       } else if (result.state === 'unknown') {
@@ -179,6 +243,17 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
               {detail}
             </span>
             <div className="flex shrink-0 items-center gap-0.5">
+              {presentation.isDownloading && (
+                <button
+                  type="button"
+                  onClick={() => void handleCancelDownload()}
+                  title={cancelLabel}
+                  aria-label={cancelLabel}
+                  className="inline-flex items-center gap-0.5 rounded-md p-1 text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/5"
+                >
+                  <X size={11} />
+                </button>
+              )}
               {presentation.showReleaseLink && (
                 <button
                   type="button"
@@ -190,22 +265,46 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
                   <ArrowUpRight size={11} />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => void handleCheckUpdate()}
-                disabled={checking}
-                title={checkLabel}
-                aria-label={checkLabel}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground disabled:opacity-60 dark:hover:bg-white/5",
-                  presentation.tone === 'idle' && "px-1.5"
-                )}
-              >
-                <RefreshCw size={11} className={checking ? 'animate-spin' : ''} />
-                {presentation.tone === 'idle' && <span className="text-[10px] leading-none">{checkLabel}</span>}
-              </button>
+              {!busyUpdating && (
+                <button
+                  type="button"
+                  onClick={() => void handleCheckUpdate()}
+                  disabled={checking}
+                  title={checkLabel}
+                  aria-label={checkLabel}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground disabled:opacity-60 dark:hover:bg-white/5",
+                    presentation.tone === 'idle' && "px-1.5"
+                  )}
+                >
+                  <RefreshCw size={11} className={checking ? 'animate-spin' : ''} />
+                  {presentation.tone === 'idle' && <span className="text-[10px] leading-none">{checkLabel}</span>}
+                </button>
+              )}
             </div>
           </div>
+          {presentation.isDownloading && (
+            <div className="h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={presentation.progressPercent ?? undefined}>
+              <div
+                className={cn(
+                  "h-full rounded-full bg-primary transition-[width] duration-150 ease-out",
+                  presentation.progressPercent === null && "w-1/2 animate-pulse"
+                )}
+                style={presentation.progressPercent !== null ? { width: `${presentation.progressPercent}%` } : undefined}
+              />
+            </div>
+          )}
+          {presentation.showInstallButton && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void handleInstallUpdate()}
+              className="h-7 w-full gap-1.5 text-[11px] font-medium"
+            >
+              <Download size={11} className="shrink-0" />
+              <span>{actionLabel}</span>
+            </Button>
+          )}
         </div>
         <Button
           type="button"

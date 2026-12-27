@@ -4,6 +4,17 @@ import { listen } from '@tauri-apps/api/event';
 import { getVersion } from '@tauri-apps/api/app';
 
 export type UpdateState = 'available' | 'current' | 'unknown' | 'unavailable';
+export type UpdateInstallKind = 'installed' | 'portable' | 'debug';
+export type UpdatePhase = 'idle' | 'downloading' | 'installing' | 'failed' | 'canceled';
+export type UpdateErrorCode =
+  | 'network'
+  | 'timeout'
+  | 'signature'
+  | 'not_installable'
+  | 'no_update'
+  | 'busy'
+  | 'install_failed'
+  | 'unknown';
 
 export interface UpdateStatus {
   state: UpdateState;
@@ -12,7 +23,28 @@ export interface UpdateStatus {
   releaseUrl: string | null;
   publishedAt: string | null;
   checkedAt: number;
+  installable?: boolean;
+  installKind?: UpdateInstallKind;
+  releaseNotes?: string | null;
 }
+
+export interface UpdateProgress {
+  phase: UpdatePhase;
+  version: string | null;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+  errorCode: UpdateErrorCode | string | null;
+}
+
+const IDLE_PROGRESS: UpdateProgress = {
+  phase: 'idle',
+  version: null,
+  downloadedBytes: 0,
+  totalBytes: null,
+  percent: null,
+  errorCode: null,
+};
 
 /** 事件与缓存读取可能乱序到达，只接受检查时间更新的状态；瞬时失败不覆盖已有有效状态。 */
 export function mergeStatus(previous: UpdateStatus | null, next: UpdateStatus): UpdateStatus {
@@ -30,25 +62,48 @@ export function mergeStatus(previous: UpdateStatus | null, next: UpdateStatus): 
 export function useUpdateCheck() {
   const [version, setVersion] = useState('');
   const [status, setStatus] = useState<UpdateStatus | null>(null);
+  const [progress, setProgress] = useState<UpdateProgress>(IDLE_PROGRESS);
   const [checking, setChecking] = useState(false);
   const checkingRef = useRef(false);
+  const sawProgressEventRef = useRef(false);
 
   useEffect(() => {
     let disposed = false;
-    let unlisten: (() => void) | undefined;
+    let unlistenStatus: (() => void) | undefined;
+    let unlistenProgress: (() => void) | undefined;
 
     listen<UpdateStatus>('update_status', (event) => {
       if (!disposed) setStatus((previous) => mergeStatus(previous, event.payload));
     })
       .then((stop) => {
         if (disposed) stop();
-        else unlisten = stop;
+        else unlistenStatus = stop;
+      })
+      .catch(() => {});
+
+    listen<UpdateProgress>('update_progress', (event) => {
+      if (!disposed) {
+        sawProgressEventRef.current = true;
+        setProgress(event.payload);
+      }
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlistenProgress = stop;
       })
       .catch(() => {});
 
     invoke<UpdateStatus | null>('get_update_status')
       .then((cached) => {
         if (!disposed && cached) setStatus((previous) => mergeStatus(previous, cached));
+      })
+      .catch(() => {});
+
+    invoke<UpdateProgress>('get_update_progress')
+      .then((initialProgress) => {
+        if (!disposed && !sawProgressEventRef.current && initialProgress) {
+          setProgress(initialProgress);
+        }
       })
       .catch(() => {});
 
@@ -60,7 +115,8 @@ export function useUpdateCheck() {
 
     return () => {
       disposed = true;
-      unlisten?.();
+      unlistenStatus?.();
+      unlistenProgress?.();
     };
   }, []);
 
@@ -78,5 +134,13 @@ export function useUpdateCheck() {
     }
   }, []);
 
-  return { version, status, checking, check };
+  const installUpdate = useCallback(async () => {
+    await invoke<void>('download_and_install_update');
+  }, []);
+
+  const cancelDownload = useCallback(async () => {
+    return invoke<boolean>('cancel_update_download');
+  }, []);
+
+  return { version, status, progress, checking, check, installUpdate, cancelDownload };
 }
