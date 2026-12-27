@@ -375,7 +375,7 @@ pub struct ActionConfig {
     pub id: String,
     pub name: String,
     pub icon: String,
-    pub action_type: String, // "api" | "web" | "copy" (web_card auto-migrated)
+    pub action_type: String, // "api" | "edit" | "web" | "copy" (web_card auto-migrated)
     pub provider_id: Option<String>,
     pub prompt_template: Option<String>,
     pub url_template: Option<String>,

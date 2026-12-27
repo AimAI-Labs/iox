@@ -24,6 +24,8 @@ use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+pub(crate) mod edit;
+
 static HOOK_ACTIVE: AtomicBool = AtomicBool::new(false);
 static SELECTION_SEQ: AtomicU64 = AtomicU64::new(0);
 static CLIPBOARD_LOCK: Mutex<()> = Mutex::new(());
@@ -123,6 +125,10 @@ fn can_simulate_copy(window_class: &str, process_name: &str) -> bool {
 
 /// 模拟按下与释放 Ctrl+C；在注入前检查当前前台，终端或未知目标直接跳过。
 pub fn simulate_ctrl_c() -> bool {
+    simulate_ctrl_key(VK_C, || true)
+}
+
+fn simulate_ctrl_key(key: u16, still_current: impl FnOnce() -> bool) -> bool {
     // SAFETY: 前台 HWND 仅用于查询；类名缓冲区有效且长度明确。
     // 只有确认目标不是终端后才注入，INPUT 数组在 SendInput 返回前保持有效。
     unsafe {
@@ -155,7 +161,7 @@ pub fn simulate_ctrl_c() -> bool {
                 r#type: INPUT_KEYBOARD,
                 Anonymous: INPUT_0 {
                     ki: KEYBDINPUT {
-                        wVk: 0x43, // 'C'
+                        wVk: key,
                         wScan: 0,
                         dwFlags: 0,
                         time: 0,
@@ -167,7 +173,7 @@ pub fn simulate_ctrl_c() -> bool {
                 r#type: INPUT_KEYBOARD,
                 Anonymous: INPUT_0 {
                     ki: KEYBDINPUT {
-                        wVk: 0x43,
+                        wVk: key,
                         wScan: 0,
                         dwFlags: KEYEVENTF_KEYUP,
                         time: 0,
@@ -189,6 +195,9 @@ pub fn simulate_ctrl_c() -> bool {
             },
         ];
 
+        if GetForegroundWindow() != hwnd || !still_current() {
+            return false;
+        }
         SendInput(
             inputs.len() as u32,
             inputs.as_mut_ptr(),
@@ -643,6 +652,11 @@ fn trigger_selection_detection_async(cursor_pos: (i32, i32), task_seq: u64, is_d
                 return;
             }
 
+            let source = actions
+                .iter()
+                .any(|a| a.enabled && a.action_type == "edit")
+                .then(edit::focused_window)
+                .flatten();
             if let Some(text) = extract_selected_text_safely() {
                 // 提取完成后再次进行防抖校验
                 if SELECTION_SEQ.load(Ordering::SeqCst) != task_seq {
@@ -655,13 +669,16 @@ fn trigger_selection_detection_async(cursor_pos: (i32, i32), task_seq: u64, is_d
                     #[serde(rename_all = "camelCase")]
                     struct SelectionPayload {
                         selection_id: u64,
+                        edit_selection_id: Option<u64>,
                         text: String,
                         cursor_x: i32,
                         cursor_y: i32,
                     }
 
+                    let edit_target = source.and_then(|window| edit::capture(window, &text));
                     let payload = SelectionPayload {
                         selection_id: task_seq,
+                        edit_selection_id: edit_target.as_ref().map(|_| task_seq),
                         text,
                         cursor_x: cursor_pos.0,
                         cursor_y: cursor_pos.1,
@@ -675,6 +692,7 @@ fn trigger_selection_detection_async(cursor_pos: (i32, i32), task_seq: u64, is_d
                             return;
                         }
                         let pinned = overlay::pinned_card_visible(&app);
+                        edit::remember(task_seq, edit_target);
                         let target = if pinned { "bubble" } else { "overlay" };
                         if app.emit_to(target, "selection-triggered", payload).is_err() {
                             return;

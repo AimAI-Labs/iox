@@ -436,6 +436,7 @@ fn hide_overlay(app: AppHandle) {
     // 隐藏后的残留 pin 不会拦截后续划词（协调 module 只保护「钉住且可见的卡片」）。
     file_selection::cancel_pending();
     // 卡片关闭时独立弹泡同样退场：它只服务于当前这次划词。
+    selection::edit::clear();
     bubble_popup::hide(&app);
     overlay::close(&app);
 }
@@ -872,6 +873,7 @@ pub fn run() {
             set_ui_style,
             save_api_card_size,
             trigger_api_action,
+            selection::edit::replace_selection,
             trigger_web_action,
             trigger_web_file_action,
             cancel_action,
