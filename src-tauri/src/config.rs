@@ -237,10 +237,10 @@ pub struct GeneralConfig {
     pub web_window_mode: String, // "multi_window" | "tabbed"
     #[serde(default)]
     pub web_headless_mode: bool,
-    /// 无头模式下把 44px 悬浮按钮换成横向胶囊条，充当可拖动的导航栏。
+    /// 无头模式下把 44px 悬浮按钮换成贴边灰色梯形把手，支持四边吸附与拖动整窗。
     #[serde(default)]
     pub web_headless_bar_mode: bool,
-    /// 胶囊条宽度（逻辑像素）；0 表示按固定动作数量自适应。
+    /// 旧版胶囊条遗留兼容字段（逻辑像素；0 表示自适应），当前梯形把手使用固定尺寸。
     #[serde(default)]
     pub web_headless_bar_width: u32,
     #[serde(default)]

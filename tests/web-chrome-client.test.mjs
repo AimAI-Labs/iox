@@ -67,23 +67,58 @@ test('drag updates coalesce while IPC is pending and preserve the last toggle an
   client.dispose();
 });
 
-test('bar width previews coalesce with drag positions and send only the last width', async () => {
+test('bar resizing retains the last absolute length while opening tab management', async () => {
   const calls = [];
-  let revision = 1;
   const client = createWebChromeClient({
     listen: async () => () => {},
     invoke: async (command, args) => {
-      if (command === 'get_web_chrome') return layout(1);
-      calls.push(args);
-      return layout(++revision);
+      if (command === 'layout_web_menu') calls.push(args);
+      return layout(calls.length + 1);
     },
   }, () => {}, assert.fail);
   await client.ready;
-  const first = client.update({ barWidth: 260 });
-  const second = client.update({ barWidth: 320 });
-  const moved = client.update({ position: [400, 20], barWidth: 340 });
-  await Promise.all([first, second, moved]);
-  assert.deepEqual(calls, [{ barWidth: 340, position: [400, 20] }]);
+  await Promise.all([
+    client.update({ barChange: { resize: { start: true, length: 155 } } }),
+    client.update({ barChange: { resize: { start: true, length: 204 } } }),
+    client.update({ expanded: true, barChange: { tabs: true } }),
+  ]);
+  assert.deepEqual(calls, [{
+    expanded: true, wheel: false,
+    barChange: { resize: { start: true, length: 204 }, tabs: true },
+  }]);
+  client.dispose();
+});
+
+test('bar edge drag positions coalesce with expanding the menu and preserve dock metadata', async () => {
+  const first = deferred();
+  const calls = [];
+  const received = [];
+  let revision = 1;
+  const barLayout = (rev, dock) => ({
+    revision: rev, headless: true, bar: true,
+    menu: { x: 366, y: 0, width: 128, height: 20, expanded: false, wheel: false, buttonX: 0, buttonY: 0, dock },
+  });
+  const client = createWebChromeClient({
+    listen: async () => () => {},
+    invoke: async (command, args) => {
+      if (command === 'get_web_chrome') return barLayout(1, 'top');
+      calls.push(args);
+      if (calls.length === 1) await first.promise;
+      return barLayout(++revision, calls.length === 1 ? 'right' : 'bottom');
+    },
+  }, (value) => received.push(value), assert.fail);
+  await client.ready;
+  const start = client.update({ wheel: false, position: [840, 220] });
+  await Promise.resolve();
+  const mid = client.update({ wheel: false, position: [430, 620] });
+  const open = client.update({ expanded: true });
+  first.resolve();
+  await Promise.all([start, mid, open]);
+  assert.deepEqual(calls, [
+    { wheel: false, position: [840, 220] },
+    { wheel: false, position: [430, 620], expanded: true },
+  ]);
+  assert.deepEqual(received.map((item) => item.menu.dock), ['top', 'right', 'bottom']);
   client.dispose();
 });
 

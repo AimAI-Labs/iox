@@ -2,13 +2,14 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties,
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ExternalLink, GripVertical, Maximize2, Menu, MessagesSquare, Minus, Move, Pin, Plus, RotateCw, Settings, X } from 'lucide-react';
+import { ExternalLink, GripVertical, PanelsTopLeft, Maximize2, Menu, MessagesSquare, Minus, Move, Pin, Plus, RotateCw, Settings, X } from 'lucide-react';
 import { DynamicIcon } from '@/components/Icons';
 import { useTranslation } from '@/hooks/useTranslation';
 import { normalizeCustomWebUrl } from '@/lib/webApp';
-import { DEFAULT_WEB_DRAG_HOLD_DELAY_MS, MAX_WEB_HEADLESS_BAR_WIDTH, MIN_WEB_HEADLESS_BAR_WIDTH, type ActionConfig, type WebHubState, type WebMenuActionId } from '@/types/config';
+import { DEFAULT_WEB_DRAG_HOLD_DELAY_MS, type ActionConfig, type WebHubState, type WebMenuActionId } from '@/types/config';
 import type { WebMenuChange, WebMenuLayout } from '@/lib/webChromeClient';
 import { useWebWheel } from '@/hooks/useWebWheel';
+import { buildTrapezoidPaths } from './barTrapezoid';
 import { WebMenuAction, type WebMenuOperation } from './WebMenuAction';
 import { WebQuickWheel } from './WebQuickWheel';
 import { WebWindowIcon } from './WebWindowIcon';
@@ -53,6 +54,7 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
   // The bar is already a navigation surface, so the circular hover wheel is unavailable there.
   const wheel = useWebWheel(layout, update, !bar && pinnedActions.length > 0, closing);
   const [holdingDelayMs, setHoldingDelayMs] = useState<number | null>(null);
+  const [holdingReady, setHoldingReady] = useState(false);
   // Follow settings until this toolbar explicitly overrides its own drag mode.
   const [directDragOverride, setDirectDragOverride] = useState<boolean | null>(null);
   // In bar mode the policy is fixed: a plain drag moves the card, a completed hold moves the bar.
@@ -70,13 +72,11 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
     windowDragging: boolean;
     windowDragOnMove: boolean;
     heldForMenu: boolean;
+    resize?: { start: boolean; horizontal: boolean; length: number };
     timer: ReturnType<typeof setTimeout> | null;
   } | null>(null);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
-  const resizeRef = useRef<{
-    pointerId: number; startX: number; startWidth: number; width: number; moved: boolean;
-  } | null>(null);
 
   const settleClose = useCallback(() => {
     const pending = closeRef.current;
@@ -97,8 +97,11 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
       closeRef.current = {
         timer: setTimeout(() => {
           closeRef.current = null;
-          setClosing(false);
-          void update({ expanded: false }).then(resolve);
+          // Keep the exit pose until the matching native clip is committed.
+          void update({ expanded: false }).then((accepted) => {
+            setClosing(false);
+            resolve(accepted);
+          });
         }, MENU_FOLD_MS),
         waiters: [resolve],
       };
@@ -112,6 +115,7 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
     ignoreClick.current = true;
     dragRef.current = null;
     setHoldingDelayMs(null);
+    setHoldingReady(false);
   };
 
   useEffect(() => {
@@ -180,6 +184,7 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
     drag.windowDragging = true;
     ignoreClick.current = true;
     setHoldingDelayMs(null);
+    setHoldingReady(false);
     // Transfer capture to the native window while the primary button is still held.
     if (target.hasPointerCapture(drag.pointerId)) target.releasePointerCapture(drag.pointerId);
     void (async () => {
@@ -194,7 +199,7 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
     })();
   };
 
-  const pointerDown = (event: PointerEvent<HTMLButtonElement>, barDrag = false) => {
+  const pointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     wheel.suspend();
     cancelPress();
@@ -204,29 +209,41 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
     target.focus();
     target.setPointerCapture(pointerId);
     ignoreClick.current = false;
-    // On the bar, any blank area moves the bar directly; the menu button keeps the hold policy.
-    const isBarDrag = barDrag && bar;
-    const canDrag = !layoutRef.current.expanded && (target === triggerRef.current || isBarDrag);
+    const canDrag = (bar || !layoutRef.current.expanded) && target === triggerRef.current;
+    const side = (event.target as HTMLElement).dataset.resize;
+    const horizontal = layout.dock !== 'left' && layout.dock !== 'right';
+    const resize = bar && side ? {
+      start: side === 'start', horizontal, length: horizontal ? layout.width : layout.height,
+    } : undefined;
     // A plain drag and a completed hold target opposite surfaces: by default the drag moves the menu
     // and the hold moves the window; direct drag swaps them, so the drag moves the window and the
     // hold moves the menu. The mode is fixed for the whole press.
+    const isBarHandle = bar && canDrag;
     const drag = {
       pointerId, x: event.screenX, y: event.screenY,
-      originX: layoutRef.current.x + (canDrag ? layoutRef.current.buttonX ?? 0 : 0),
-      originY: layoutRef.current.y + (canDrag ? layoutRef.current.buttonY ?? 0 : 0),
+      originX: isBarHandle
+        ? layoutRef.current.x + layoutRef.current.width / 2
+        : layoutRef.current.x + (canDrag ? layoutRef.current.buttonX ?? 0 : 0),
+      originY: isBarHandle
+        ? layoutRef.current.y + layoutRef.current.height / 2
+        : layoutRef.current.y + (canDrag ? layoutRef.current.buttonY ?? 0 : 0),
       moved: false, windowDragging: false, heldForMenu: false,
       timer: null as ReturnType<typeof setTimeout> | null,
-      windowDragOnMove: canDrag && directDrag,
+      windowDragOnMove: canDrag && directDrag, resize,
     };
     dragRef.current = drag;
-    if (!canDrag) return;
-    // Every collapsed bar control shares the hold: after it fires, dragging moves the bar.
+    if (!canDrag || resize) return;
     setHoldingDelayMs(holdDelayMs);
+    setHoldingReady(false);
     drag.timer = setTimeout(() => {
       if (dragRef.current !== drag || drag.moved) return;
       drag.timer = null;
-      if (directDrag) drag.heldForMenu = true;
-      else startWindowDrag(drag, target);
+      if (directDrag) {
+        drag.heldForMenu = true;
+        setHoldingReady(true);
+      } else {
+        startWindowDrag(drag, target);
+      }
     }, holdDelayMs);
   };
   const pointerMove = (event: PointerEvent<HTMLButtonElement>) => {
@@ -235,6 +252,14 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
     // Client coordinates change when the native child moves; screen coordinates stay stable.
     const dx = event.screenX - drag.x;
     const dy = event.screenY - drag.y;
+    if (drag.resize) {
+      const { horizontal, start, length } = drag.resize;
+      const delta = horizontal ? dx : dy;
+      if (!drag.moved && Math.hypot(dx, dy) < 2) return;
+      drag.moved = true;
+      void update({ barChange: { resize: { start, length: length + (start ? -delta : delta) } } });
+      return;
+    }
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     drag.moved = true;
     if (drag.windowDragOnMove && !drag.heldForMenu) {
@@ -244,10 +269,7 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
     if (drag.timer !== null) clearTimeout(drag.timer);
     drag.timer = null;
     setHoldingDelayMs(null);
-    const changes: WebMenuChange = { wheel: false, position: [drag.originX + dx, drag.originY + dy] };
-    // Keep a manually resized width stable while the whole bar is being repositioned.
-    if (bar) changes.barWidth = layoutRef.current.width;
-    void update(changes);
+    void update({ wheel: false, position: [drag.originX + dx, drag.originY + dy] });
   };
   const pointerEnd = (event: PointerEvent<HTMLButtonElement>) => {
     if (dragRef.current?.pointerId !== event.pointerId) return;
@@ -256,6 +278,7 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
     ignoreClick.current = drag.moved || drag.windowDragging || drag.heldForMenu || event.type === 'pointercancel';
     dragRef.current = null;
     setHoldingDelayMs(null);
+    setHoldingReady(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
   const dragHandlers = {
@@ -264,64 +287,14 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
       if (dragRef.current?.pointerId === event.pointerId && !dragRef.current.windowDragging) cancelPress();
     },
   };
-  const barDragHandlers = {
-    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => pointerDown(event, true),
-    onPointerMove: pointerMove, onPointerUp: pointerEnd, onPointerCancel: pointerEnd,
-    onLostPointerCapture: dragHandlers.onLostPointerCapture,
-  };
   const openMenu = () => {
     if (ignoreClick.current) { ignoreClick.current = false; return; }
+    setActionFailed(false);
     wheel.suspend();
     // A press during the exit reverses it instead of queueing another collapse.
     if (closeRef.current) { settleClose(); return; }
     if (layoutRef.current.expanded) { void collapseMenu(); return; }
     void update({ expanded: true });
-  };
-  const runBarAction = (operation: WebMenuOperation) => {
-    if (ignoreClick.current) { ignoreClick.current = false; return; }
-    // A plain drag already moves the card; the legacy moveWindow action would re-enter it.
-    if (operation.id !== 'moveWindow') operation.run();
-  };
-  const resizePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0 || layoutRef.current.expanded) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const target = event.currentTarget;
-    target.focus();
-    target.setPointerCapture(event.pointerId);
-    resizeRef.current = {
-      pointerId: event.pointerId, startX: event.screenX,
-      startWidth: layoutRef.current.width, width: layoutRef.current.width, moved: false,
-    };
-  };
-  const resizePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    const resize = resizeRef.current;
-    if (!resize || resize.pointerId !== event.pointerId) return;
-    // The bar is anchored on its right edge, so dragging the left grip leftwards widens it.
-    const dx = event.screenX - resize.startX;
-    if (!resize.moved && Math.abs(dx) < 2) return;
-    resize.moved = true;
-    resize.width = Math.min(MAX_WEB_HEADLESS_BAR_WIDTH,
-      Math.max(MIN_WEB_HEADLESS_BAR_WIDTH, resize.startWidth - dx));
-    void update({ barWidth: resize.width });
-  };
-  const commitBarWidth = (width: number) => {
-    void invoke('set_web_headless_bar_width', { width }).catch(() => {
-      setActionFailed(true);
-      void update({ expanded: true });
-    });
-  };
-  const resizePointerEnd = (event: PointerEvent<HTMLButtonElement>) => {
-    const resize = resizeRef.current;
-    if (!resize || resize.pointerId !== event.pointerId) return;
-    resizeRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (resize.moved) commitBarWidth(Math.round(resize.width));
-  };
-  const resizeHandlers = {
-    onPointerDown: resizePointerDown, onPointerMove: resizePointerMove,
-    onPointerUp: resizePointerEnd, onPointerCancel: resizePointerEnd,
-    onDoubleClick: () => commitBarWidth(0),
   };
 
   const perform = async (operation: () => Promise<unknown>, collapse = true) => {
@@ -401,70 +374,114 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
   const triggerLabel = layout.expanded ? t('settings.web.menu.collapse')
     : bar ? t('settings.web.menu.openBarImmediate', { delay: holdDelayMs }) : openLabel;
   const TriggerIcon = directDrag && !bar ? Move : Menu;
-  // The panel unfolds from, and folds back into, the collapsed button or bar rectangle.
-  const foldLeft = bar ? 0 : layout.buttonX;
-  const foldWidth = bar ? layout.width : MENU_BUTTON_SIZE;
-  const foldStyle = {
+  const dock = layout.dock ?? 'top';
+  const panel = layout.barPanel;
+  const barError = bar && (failed || actionFailed || errorMessage);
+  const foldStyle = bar ? undefined : {
     '--web-fold-top': `${layout.buttonY}px`,
-    '--web-fold-right': `${Math.max(0, layout.width - foldLeft - foldWidth)}px`,
+    '--web-fold-right': `${Math.max(0, layout.width - layout.buttonX - MENU_BUTTON_SIZE)}px`,
     '--web-fold-bottom': `${Math.max(0, layout.height - layout.buttonY - MENU_BUTTON_SIZE)}px`,
-    '--web-fold-left': `${foldLeft}px`,
+    '--web-fold-left': `${layout.buttonX}px`,
   } as CSSProperties;
 
   return (
-    <div className="web-floating-menu" data-expanded={layout.expanded} data-bar={bar} data-closing={closing}
-      data-wheel={!bar && layout.wheel} data-wheel-closing={wheel.closing}
-      data-upward={layout.expanded && layout.buttonY > 0} style={foldStyle}
+    <div className="web-floating-menu" data-expanded={layout.expanded} data-bar={bar} data-dock={bar ? dock : undefined}
+      data-closing={closing} data-wheel={!bar && layout.wheel} data-wheel-closing={wheel.closing}
+      data-upward={!bar && layout.expanded && layout.buttonY > 0} style={foldStyle}
       onPointerEnter={wheel.enter} onPointerLeave={wheel.leave}
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) wheel.leave(); }}
       role={layout.expanded ? 'dialog' : undefined} aria-label={t('settings.web.menu.title')}>
       <WebWindowIcon icon={activeAction?.icon ?? activeTab?.icon} actionId={activeAction?.id ?? activeTab?.actionId} />
-      <header className="web-menu-header" data-holding={holdingDelayMs !== null}
-        style={!layout.expanded ? {
-          left: bar ? 0 : layout.buttonX, top: layout.buttonY,
-          ...(bar ? { '--web-hold-delay': `${holdDelayMs}ms` } : {}),
-        } as CSSProperties : undefined}>
-        {bar && !layout.expanded && <>
-          <button type="button" className="web-menu-bar-resize"
-            aria-label={t('settings.web.menu.resizeBar')} {...resizeHandlers} />
-          <button type="button" className="web-menu-bar-drag"
-            aria-label={t('settings.web.menu.openBarImmediate', { delay: holdDelayMs })}
-            {...barDragHandlers} onClick={openMenu} />
-          <div className="web-menu-bar-actions">
-            {pinnedActions.flatMap((id) => operations.find((operation) => operation.id === id) ?? [])
-              .map((operation) => <button key={operation.id} type="button" className="web-menu-bar-action"
-                data-danger={operation.danger || undefined} disabled={operation.disabled}
-                aria-label={operation.label} {...barDragHandlers}
-                onClick={() => runBarAction(operation)}>{operation.icon}</button>)}
-          </div>
-        </>}
-        {layout.expanded && <>
+      <header className="web-menu-header" data-holding={!bar && holdingDelayMs !== null}
+        style={bar ? { left: layout.buttonX, top: layout.buttonY, width: layout.width, height: layout.height }
+          : !layout.expanded ? { left: layout.buttonX, top: layout.buttonY } : undefined}>
+        {bar && (() => {
+          const w = Math.max(1, layout.width);
+          const h = Math.max(1, layout.height);
+          const { fillPath, strokePath } = buildTrapezoidPaths(dock, w, h);
+          return (
+            <button
+              type="button"
+              ref={triggerRef}
+              className="web-menu-bar-tab"
+              data-dock={dock}
+              data-holding={holdingDelayMs !== null}
+              data-held={holdingReady}
+              aria-expanded={layout.expanded}
+              aria-controls="web-floating-menu-actions"
+              aria-label={triggerLabel}
+              style={{ '--web-hold-delay': `${holdingDelayMs ?? holdDelayMs}ms` } as CSSProperties}
+              {...dragHandlers}
+              onKeyDown={(event) => {
+                const horizontal = dock === 'top' || dock === 'bottom';
+                const start = event.key === (horizontal ? 'ArrowLeft' : 'ArrowUp');
+                if (!start && event.key !== (horizontal ? 'ArrowRight' : 'ArrowDown')) return;
+                event.preventDefault();
+                const length = (horizontal ? w : h) + (event.shiftKey ? -8 : 8);
+                void update({ barChange: { resize: { start, length } } });
+              }}
+              onClick={openMenu}
+            >
+              <svg className="web-menu-bar-shape" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+                <path className="web-menu-bar-fill" d={fillPath} />
+                <path className="web-menu-bar-stroke" d={strokePath} />
+              </svg>
+              <span className="web-menu-bar-grip" aria-hidden="true" />
+              <span data-resize="start" aria-hidden="true" />
+              <span data-resize="end" aria-hidden="true" />
+            </button>
+          );
+        })()}
+        {!bar && layout.expanded && <>
           <button type="button" className="web-menu-grip" aria-label={t('settings.web.menu.drag')} {...dragHandlers}>
             <GripVertical size={15} aria-hidden="true" />
             <span className="web-menu-title">{activeTitle}</span>
           </button>
-          {!bar && <button type="button" className="web-menu-drag-toggle" aria-pressed={directDrag}
+          <button type="button" className="web-menu-drag-toggle" aria-pressed={directDrag}
             aria-label={t('settings.web.menu.directDrag')}
             onClick={() => { cancelPress(); setDirectDragOverride(!directDrag); }}>
             <Move size={15} />
-          </button>}
+          </button>
         </>}
-        <button type="button" ref={triggerRef} className="web-menu-trigger" aria-expanded={layout.expanded} data-holding={holdingDelayMs !== null}
-          data-window-drag={directDrag}
-          style={{ '--web-hold-delay': `${holdingDelayMs ?? dragHoldDelayMs}ms` } as CSSProperties}
-          aria-controls="web-floating-menu-actions" aria-label={triggerLabel}
-          {...dragHandlers} onClick={openMenu}>
-          <span className="web-menu-trigger-surface" aria-hidden="true">
-            <span className="web-menu-trigger-glyph">{layout.expanded ? <X size={16} /> : <TriggerIcon size={18} />}</span>
-          </span>
-        </button>
+        {!bar && (
+          <button type="button" ref={triggerRef} className="web-menu-trigger" aria-expanded={layout.expanded} data-holding={holdingDelayMs !== null}
+            data-window-drag={directDrag}
+            style={{ '--web-hold-delay': `${holdingDelayMs ?? dragHoldDelayMs}ms` } as CSSProperties}
+            aria-controls="web-floating-menu-actions" aria-label={triggerLabel}
+            {...dragHandlers} onClick={openMenu}>
+            <span className="web-menu-trigger-surface" aria-hidden="true">
+              <span className="web-menu-trigger-glyph">{layout.expanded ? <X size={16} /> : <TriggerIcon size={18} />}</span>
+            </span>
+          </button>
+        )}
       </header>
       {!bar && layout.wheel && <WebQuickWheel layout={layout} closing={wheel.closing}
         operations={pinnedActions.flatMap((id) => operations.find((operation) => operation.id === id) ?? [])}
         dismiss={wheel.dismiss} />}
-      {layout.expanded && <div id="web-floating-menu-actions" className="web-menu-body">
-        {(failed || actionFailed || errorMessage || addError) && <p className="web-menu-error" role="alert">{addError || errorMessage || t('settings.web.menu.failed')}</p>}
-        {hub && <section className="web-menu-tabs" aria-label={t('settings.web.menu.tabs')}>
+      {layout.expanded && <div id="web-floating-menu-actions"
+        className={bar ? 'web-bar-panel' : 'web-menu-body'}
+        data-tabs={panel?.tabs} data-upward={panel?.upward}
+        style={panel && {
+          left: panel.x, top: panel.y, width: panel.width, height: panel.height,
+          '--origin-x': `${layout.buttonX + layout.width / 2 - panel.x}px`,
+          '--origin-y': `${layout.buttonY + layout.height / 2 - panel.y}px`,
+        } as CSSProperties}>
+        {barError && <div className="web-bar-error" role="alert">
+          <span>{errorMessage || t('settings.web.menu.failed')}</span>
+          <button type="button" aria-label={t('settings.web.menu.collapse')} onClick={() => void collapseMenu()}><X size={15} /></button>
+        </div>}
+        {bar && !barError && <div className="web-bar-actions" role="menu" aria-orientation="horizontal" aria-label={t('settings.web.menu.title')}>
+          {hub && <button type="button" role="menuitem" className="web-wheel-action" aria-label={t('settings.web.menu.tabs')}
+            aria-expanded={panel?.tabs} onClick={() => void update({ barChange: { tabs: !panel?.tabs } })}>
+            <span className="web-wheel-action-surface"><PanelsTopLeft size={17} /></span>
+          </button>}
+          {operations.map((operation) => <Fragment key={operation.id}>
+            {operation.id === 'moveWindow' && <span className="web-bar-divider" />}
+            <WebMenuAction operation={operation} radial />
+          </Fragment>)}
+        </div>}
+        {!bar && (failed || actionFailed || errorMessage || addError) && <p className="web-menu-error" role="alert">{addError || errorMessage || t('settings.web.menu.failed')}</p>}
+        {hub && (!bar || panel?.tabs) && <section className="web-menu-tabs" aria-label={t('settings.web.menu.tabs')}>
           <p className="web-menu-section-title">{t('settings.web.menu.tabs')} <span>{hubState.tabs.length}</span></p>
           <div className="web-menu-tab-list">
             {hubState.tabs.map((tab) => <div key={tab.actionId} className="web-menu-tab" data-active={tab.actionId === hubState.activeTabId}>
@@ -501,13 +518,14 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
               <Plus size={13} />
             </button>
           </form>
+          {bar && addError && <p className="web-menu-error" role="alert">{addError}</p>}
           <div className="web-menu-batch">
             <button type="button" disabled={hubState.tabs.length <= 1} onClick={() => void closeTabs(hubState.tabs.filter((tab) => tab.actionId !== hubState.activeTabId).map((tab) => tab.actionId))}>{t('settings.web.menu.closeOthers')}</button>
             <button type="button" disabled={currentIndex <= 0} onClick={() => void closeTabs(hubState.tabs.slice(0, currentIndex).map((tab) => tab.actionId))}>{t('settings.web.menu.closeLeft')}</button>
             <button type="button" disabled={currentIndex < 0 || currentIndex >= hubState.tabs.length - 1} onClick={() => void closeTabs(hubState.tabs.slice(currentIndex + 1).map((tab) => tab.actionId))}>{t('settings.web.menu.closeRight')}</button>
           </div>
         </section>}
-        {operations.map((operation) => <Fragment key={operation.id}>
+        {!bar && operations.map((operation) => <Fragment key={operation.id}>
           {operation.id === 'moveWindow' && <div className="web-menu-separator" />}
           <div className="web-menu-action-row" data-action-id={operation.id}>
             <WebMenuAction operation={operation} />

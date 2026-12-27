@@ -13,6 +13,7 @@ import type { WebChromeLayout, WebMenuChange } from '../../src/lib/webChromeClie
 
 const params = new URLSearchParams(location.search);
 const hub = params.has('hub');
+const barMode = params.has('barMode');
 const language = params.get('lang') ?? 'en-US';
 const label = hub ? 'web_hub' : 'web_win_fixture';
 const actions = ['Alpha', 'Beta', 'Gamma', 'Delta'].map((name) => ({
@@ -68,12 +69,85 @@ if (params.has('settings')) {
     holdDelay: Number(params.get('holdDelay') ?? 300),
     onDelay: (_delay: number) => {},
     setDelay(delay: number) { fixture.holdDelay = delay; fixture.onDelay(delay); },
-    layout: { revision: 0, headless: true, bar: false, menu: { x: innerWidth - 56, y: 12, width: 44, height: 44, expanded: false, wheel: false, buttonX: 0, buttonY: 0 } } as WebChromeLayout,
+    layout: { revision: 0, headless: true, bar: barMode, menu: { x: innerWidth - 56, y: 12, width: 44, height: 44, expanded: false, wheel: false, buttonX: 0, buttonY: 0 } } as WebChromeLayout,
+    barLength: 128,
+    barAnchor: { edge: 'top' as 'top' | 'bottom' | 'left' | 'right', ratio: 0.5 },
     hubState: { tabs: actions.slice(0, 3).map((action) => ({ actionId: action.id, name: action.name, icon: action.icon, url: 'https://example.test/' })), activeTabId: 'beta' },
     onChrome: (_layout: WebChromeLayout) => {},
     onHub: (_state: unknown) => {},
     place(changes: WebMenuChange = {}, reflow = false) {
       const old = fixture.layout.menu;
+      if (fixture.layout.headless && fixture.layout.bar) {
+        const snapEdge = (point: [number, number], current: 'top' | 'bottom' | 'left' | 'right') => {
+          const w = Math.max(1, innerWidth);
+          const h = Math.max(1, innerHeight);
+          const px = Math.max(0, Math.min(w, point[0]));
+          const py = Math.max(0, Math.min(h, point[1]));
+          const dists: ['top' | 'bottom' | 'left' | 'right', number][] = [
+            ['top', py], ['bottom', h - py], ['left', px], ['right', w - px],
+          ];
+          const [bestEdge, bestDist] = dists.reduce((a, b) => (b[1] < a[1] ? b : a));
+          const currDist = dists.find(([e]) => e === current)?.[1] ?? bestDist;
+          const edge = currDist - bestDist <= 0.5 ? current : bestEdge;
+          const ratio = edge === 'top' || edge === 'bottom' ? px / w : py / h;
+          return { edge, ratio };
+        };
+        const expanded = changes.expanded ?? old.expanded;
+        let anchor = fixture.barAnchor;
+        if (changes.position) anchor = snapEdge(changes.position, anchor.edge);
+        const dock = anchor.edge;
+        const horizontal = dock === 'top' || dock === 'bottom';
+        const span = horizontal ? innerWidth : innerHeight;
+        const inset = Math.min(16, Math.max(0, (span - 88) / 2));
+        let length = Math.min(fixture.barLength, span - 2 * inset);
+        let start = Math.max(inset, Math.min(span - inset - length, anchor.ratio * span - length / 2));
+        const resize = changes.barChange?.resize;
+        if (resize) {
+          const end = start + length;
+          length = Math.min(720, Math.max(88, resize.length), resize.start ? end - inset : span - inset - start);
+          if (resize.start) start = end - length;
+          anchor.ratio = (start + length / 2) / span;
+          fixture.barLength = Math.max(88, length);
+        }
+        const width = horizontal ? length : 20;
+        const height = horizontal ? 20 : length;
+        const x = horizontal ? start : dock === 'left' ? 0 : innerWidth - width;
+        const y = horizontal ? dock === 'top' ? 0 : innerHeight - height : start;
+        const pw = Math.max(1, Math.min(hub ? 400 : 358, innerWidth - (horizontal ? 24 : 38)));
+        const px = horizontal ? Math.max(12, Math.min(innerWidth - pw - 12, x + width / 2 - pw / 2))
+          : dock === 'left' ? 26 : innerWidth - pw - 26;
+        const cy = y + height / 2;
+        const upward = dock === 'bottom' || (!horizontal && cy > innerHeight / 2);
+        const rowY = horizontal ? dock === 'top' ? 26 : innerHeight - 80
+          : Math.max(12, Math.min(innerHeight - 66, cy - 27));
+        const tabs = !!(expanded && hub && (changes.barChange?.tabs ?? old.barPanel?.tabs));
+        const extra = tabs ? Math.min(300, upward ? rowY - 12 : innerHeight - rowY - 66) : 0;
+        const py = upward ? rowY - extra : rowY;
+        const left = Math.min(x, px);
+        const top = Math.min(y, py);
+        const barPanel = { x: px - left, y: py - top, width: pw, height: 54 + extra, upward, tabs };
+        const buttonX = x - left;
+        const buttonY = y - top;
+        const menu = { x, y, width, height, expanded, wheel: false, buttonX, buttonY, dock, barPanel };
+        const points = dock === 'top' ? [[0,0],[width,0],[width-16,height],[16,height]]
+          : dock === 'bottom' ? [[16,0],[width-16,0],[width,height],[0,height]]
+          : dock === 'left' ? [[0,0],[width,16],[width,height-16],[0,height]]
+          : [[0,16],[width,0],[width,height],[0,height-16]];
+        const outline = points.map(([u,v]) => `${u + buttonX} ${v + buttonY}`).join(' L');
+        const panel = expanded ? `M${barPanel.x} ${barPanel.y} h${pw} v${barPanel.height} h-${pw} Z` : '';
+        fixture.barAnchor = anchor;
+        fixture.layout = { revision: fixture.layout.revision + 1, headless: true, bar: true, menu };
+        Object.assign(bar.style, { left: `${left}px`, top: `${top}px`,
+          width: `${Math.max(buttonX + width, barPanel.x + pw)}px`,
+          height: `${Math.max(buttonY + height, barPanel.y + barPanel.height)}px`,
+          clipPath: `path("M${outline} Z ${panel}")` });
+        page.style.top = '0px';
+        page.style.height = '100%';
+        const committed = structuredClone(fixture.layout);
+        if (fixture.heldPresentation) void fixture.heldPresentation.then(() => fixture.onChrome(committed));
+        else fixture.onChrome(committed);
+        return structuredClone(fixture.layout);
+      }
       const wheel = fixture.layout.headless && (changes.wheel ?? (changes.expanded === undefined && old.wheel));
       const expanded = fixture.layout.headless && !wheel && (changes.expanded ?? old.expanded);
       const width = Math.max(1, Math.min(280, innerWidth - 24));

@@ -94,16 +94,10 @@ pub fn apply_config_effects(
     let headless_changed = previous.general.web_headless_mode != headless;
     let bar_changed =
         previous.general.web_headless_bar_mode != current.general.web_headless_bar_mode;
-    let width_changed =
-        previous.general.web_headless_bar_width != current.general.web_headless_bar_width;
-    let pins_changed =
-        previous.general.web_menu_pinned_actions != current.general.web_menu_pinned_actions;
     {
         let web_chrome = &app.state::<crate::AppState>().web_chrome;
         web_chrome.set_headless(headless);
         web_chrome.set_bar(bar);
-        web_chrome.set_bar_width(current.general.web_headless_bar_width);
-        web_chrome.set_bar_actions(current.general.web_menu_pinned_actions.len());
     }
     if previous.general.ui_style != current.general.ui_style || headless_changed {
         apply_ui_style(app, &current.general.ui_style, &current.general.theme);
@@ -113,7 +107,6 @@ pub fn apply_config_effects(
 
     if headless_changed
         || (headless && bar_changed)
-        || (bar && (width_changed || pins_changed))
         || previous.general.ui_style != current.general.ui_style
     {
         crate::web_chrome::layout_all(app);
@@ -263,13 +256,15 @@ pub enum WebToolbarRegion {
         width: i32,
         height: i32,
     },
-    /// Headless bar at rest: a pill-shaped strip across the whole local canvas.
-    Bar {
-        x: i32,
-        y: i32,
+    /// 无头梯形贴边把手：按贴边方向精确裁切为等腰梯形，斜边外穿透给网页。
+    Trapezoid {
+        edge: crate::web_chrome::DockEdge,
         width: i32,
         height: i32,
-        radius: i32,
+        bevel: i32,
+        offset: (i32, i32),
+        /// Panel bounds and corner radius in physical pixels on the same canvas.
+        panel: Option<(i32, i32, i32, i32, i32)>,
     },
     /// Card frame drawn on top of the page: titlebar plus the enclosing hairline border.
     CardFrame(WebCardFrame),
@@ -357,6 +352,71 @@ unsafe fn card_frame_region(frame: WebCardFrame) -> HRGN {
     }
 }
 
+/// SAFETY: 调用方拥有返回的区域句柄；成功交给 SetWindowRgn 后由系统接管，失败须自行 DeleteObject。
+unsafe fn trapezoid_region(
+    edge: crate::web_chrome::DockEdge,
+    width: i32,
+    height: i32,
+    bevel: i32,
+) -> HRGN {
+    use crate::web_chrome::DockEdge;
+    let w = width.max(1);
+    let h = height.max(1);
+    let long = match edge {
+        DockEdge::Top | DockEdge::Bottom => w,
+        DockEdge::Left | DockEdge::Right => h,
+    };
+    let b = bevel.max(0).min((long - 1) / 2);
+    let points = match edge {
+        DockEdge::Top => [
+            POINT { x: 0, y: 0 },
+            POINT { x: w, y: 0 },
+            POINT { x: w - b, y: h },
+            POINT { x: b, y: h },
+        ],
+        DockEdge::Bottom => [
+            POINT { x: b, y: 0 },
+            POINT { x: w - b, y: 0 },
+            POINT { x: w, y: h },
+            POINT { x: 0, y: h },
+        ],
+        DockEdge::Left => [
+            POINT { x: 0, y: 0 },
+            POINT { x: w, y: b },
+            POINT { x: w, y: h - b },
+            POINT { x: 0, y: h },
+        ],
+        DockEdge::Right => [
+            POINT { x: 0, y: b },
+            POINT { x: w, y: 0 },
+            POINT { x: w, y: h },
+            POINT { x: 0, y: h - b },
+        ],
+    };
+    CreatePolygonRgn(points.as_ptr(), 4, ALTERNATE)
+}
+
+/// SAFETY: Caller owns the result until a successful SetWindowRgn. CombineRgn
+/// copies the extra shape, so its temporary handle is always released here.
+unsafe fn docked_menu_region(
+    handle: HRGN,
+    offset: (i32, i32),
+    panel: Option<(i32, i32, i32, i32, i32)>,
+) -> HRGN {
+    if handle.is_null() {
+        return handle;
+    }
+    OffsetRgn(handle, offset.0, offset.1);
+    if let Some((left, top, right, bottom, radius)) = panel {
+        let strip = CreateRoundRectRgn(left, top, right + 1, bottom + 1, radius * 2, radius * 2);
+        if !strip.is_null() {
+            CombineRgn(handle, handle, strip, RGN_OR);
+            DeleteObject(strip as _);
+        }
+    }
+    handle
+}
+
 pub fn set_web_toolbar_region(view: &tauri::Webview, region: WebToolbarRegion) {
     with_web_child(view, move |child| {
         // The validated child HWND is borrowed on the UI thread. Windows owns a region
@@ -373,23 +433,15 @@ pub fn set_web_toolbar_region(view: &tauri::Webview, region: WebToolbarRegion) {
                     width,
                     height,
                 } => CreateRectRgn(x, y, x + width, y + height),
-                WebToolbarRegion::Bar {
-                    x,
-                    y,
+                WebToolbarRegion::Trapezoid {
+                    edge,
                     width,
                     height,
-                    radius,
+                    bevel,
+                    offset,
+                    panel,
                 } => {
-                    let width = width.max(1);
-                    let height = height.max(1);
-                    let diameter = radius.max(0) * 2;
-                    if diameter > 0 {
-                        // GDI's rounded region omits the final row/column; the +1 keeps the
-                        // right and bottom edges symmetric with the left and top.
-                        CreateRoundRectRgn(x, y, x + width + 1, y + height + 1, diameter, diameter)
-                    } else {
-                        CreateRectRgn(x, y, x + width, y + height)
-                    }
+                    docked_menu_region(trapezoid_region(edge, width, height, bevel), offset, panel)
                 }
                 WebToolbarRegion::CardFrame(frame) => card_frame_region(frame),
             };
@@ -1874,6 +1926,89 @@ mod tests {
             assert_ne!(input_style & WS_EX_NOREDIRECTIONBITMAP, 0);
             assert_eq!(input_style & WS_EX_NOACTIVATE, 0);
             assert_eq!(IsWindowVisible(hwnd), 0);
+        }
+    }
+
+    #[test]
+    fn docked_strip_and_handle_leave_the_gap_and_corners_click_through() {
+        use crate::web_chrome::DockEdge;
+        // SAFETY: The test owns both resulting GDI handles and releases them locally.
+        unsafe {
+            for expanded in [false, true] {
+                let region = docked_menu_region(
+                    trapezoid_region(DockEdge::Top, 200, 20, 16),
+                    (80, 0),
+                    expanded.then_some((0, 26, 360, 80, 27)),
+                );
+                assert!(!region.is_null());
+                assert_ne!(PtInRegion(region, 180, 10), 0);
+                assert_eq!(PtInRegion(region, 81, 19), 0);
+                assert_eq!(PtInRegion(region, 180, 23), 0);
+                assert_eq!(PtInRegion(region, 1, 27), 0);
+                assert_eq!(PtInRegion(region, 180, 50) != 0, expanded);
+                DeleteObject(region as _);
+            }
+        }
+    }
+
+    #[test]
+    fn trapezoid_region_clips_outer_corners_on_all_four_edges() {
+        use crate::web_chrome::DockEdge;
+        let cases = [
+            (
+                DockEdge::Top,
+                128,
+                20,
+                (64, 10),
+                (64, 0),
+                [(2, 18), (125, 18)],
+            ),
+            (
+                DockEdge::Bottom,
+                128,
+                20,
+                (64, 10),
+                (64, 19),
+                [(2, 2), (125, 2)],
+            ),
+            (
+                DockEdge::Left,
+                20,
+                128,
+                (10, 64),
+                (0, 64),
+                [(18, 2), (18, 125)],
+            ),
+            (
+                DockEdge::Right,
+                20,
+                128,
+                (10, 64),
+                (19, 64),
+                [(2, 2), (2, 125)],
+            ),
+        ];
+        // SAFETY: 区域句柄仅在本测试内创建、查询并释放。
+        unsafe {
+            for (edge, w, h, center, docked, corners) in cases {
+                let region = trapezoid_region(edge, w, h, 16);
+                assert!(!region.is_null(), "{edge:?} region must be valid");
+                assert_ne!(PtInRegion(region, center.0, center.1), 0, "{edge:?} center");
+                assert_ne!(
+                    PtInRegion(region, docked.0, docked.1),
+                    0,
+                    "{edge:?} docked edge"
+                );
+                for (x, y) in corners {
+                    assert_eq!(PtInRegion(region, x, y), 0, "{edge:?} corner ({x}, {y})");
+                }
+                DeleteObject(region as _);
+            }
+            for (w, h) in [(1, 1), (4, 4)] {
+                let region = trapezoid_region(DockEdge::Top, w, h, 16);
+                assert!(!region.is_null(), "degenerate {w}x{h} region must be valid");
+                DeleteObject(region as _);
+            }
         }
     }
 

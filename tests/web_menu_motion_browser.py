@@ -130,5 +130,48 @@ with sync_playwright() as p:
         assert bar.locator('.web-floating-menu').evaluate('element => element.getAnimations({subtree:true}).length') == 0, 'Reduced motion should remove floating-control animations'
         assert trigger.bounding_box() == button_before
         page.close()
+
+        page = context.new_page()
+        page.goto(f'http://localhost:1420/tests/fixtures/web-chrome.html?barMode=1&theme={theme}')
+        page.wait_for_load_state('networkidle')
+        bar = page.frame_locator('#bar')
+        handle = bar.locator('.web-menu-bar-tab')
+        expect(handle).to_be_visible()
+        for start, delta in [(True, -42), (False, 52)]:
+            before = handle.bounding_box()
+            x = before['x'] + (16 if start else before['width'] - 16)
+            page.mouse.move(x, 10)
+            page.mouse.down()
+            page.mouse.move(x + delta, 10, steps=5)
+            page.mouse.up()
+            expect(handle).to_have_css('width', f"{int(before['width'] + abs(delta))}px")
+            assert handle.bounding_box()['x'] == before['x'] + (delta if start else 0)
+            expect(handle).to_have_attribute('aria-expanded', 'false')
+        assert not page.evaluate("chromeFixture.calls.some(c => c.command.includes('start_dragging'))")
+        canvas = page.locator('#bar').bounding_box()
+        handle.click()
+        items = bar.get_by_role('menuitem')
+        expect(items).to_have_count(8)
+        panel = bar.locator('.web-bar-panel')
+        expect(panel).to_have_css('opacity', '1')
+        assert items.evaluate_all('''buttons => buttons.every(b =>
+            b.offsetTop === buttons[0].offsetTop && b.offsetWidth === b.offsetHeight &&
+            getComputedStyle(b.querySelector('.web-wheel-action-surface')).borderRadius === '50%')''')
+        assert page.locator('#bar').bounding_box() == canvas
+        page.screenshot(path=str(output / f'{theme}-docked-menu.png'))
+        # Interrupt the exit before native clipping, then verify reduced motion skips the delay.
+        handle.evaluate('el => el.click()')
+        expect(bar.locator('.web-floating-menu')).to_have_attribute('data-closing', 'true')
+        handle.evaluate('el => el.click()')
+        expect(panel).to_have_css('opacity', '1')
+        page.wait_for_timeout(200)
+        expect(handle).to_have_attribute('aria-expanded', 'true')
+        page.emulate_media(reduced_motion='reduce')
+        page.keyboard.press('Escape')
+        expect(panel).to_have_count(0)
+        handle.click()
+        expect(panel).to_be_visible()
+        assert panel.evaluate('el => el.getAnimations({subtree:true}).length') == 0
+        page.close()
     browser.close()
     print('Floating motion checks passed: inner-surface press, stable hit targets/canvas, reversible hover exit, delayed close/reopen, themes, full menu and reduced motion.')

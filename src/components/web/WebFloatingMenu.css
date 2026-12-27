@@ -3,6 +3,7 @@
   --web-control-ease: cubic-bezier(0.23, 1, 0.32, 1);
   /* Shared by the unfold and the fold so both directions read as one motion. */
   --web-panel-motion: 160ms;
+  --web-fold-radius: 22px;
   /* Scrollbar width; the reserved gutter subtracts from the menu body's right padding. */
   --web-scrollbar: 6px;
   --web-control-highlight: rgb(255 255 255 / 85%);
@@ -48,7 +49,7 @@
   to { opacity: 1; transform: translate(0, 0) scale(1); }
 }
 .dark .web-floating-menu { --web-control-highlight: rgb(255 255 255 / 9%); --web-control-shadow: 0 1px 3px rgb(0 0 0 / 32%); }
-.web-floating-menu[data-expanded="true"] {
+.web-floating-menu[data-bar="false"][data-expanded="true"] {
   border: 1px solid var(--line);
   border-radius: var(--ui-popover-radius);
   background: var(--bg-overlay-card);
@@ -57,10 +58,10 @@
   clip-path: inset(0 round var(--ui-popover-radius));
   animation: web-menu-unfold var(--web-panel-motion) var(--web-control-ease) backwards;
 }
-.web-floating-menu[data-expanded="true"] .web-menu-body { animation: web-menu-body-in var(--web-panel-motion) var(--web-control-ease) backwards; }
-.web-floating-menu[data-expanded="true"][data-upward="true"] .web-menu-body { animation-name: web-menu-body-in-up; }
+.web-floating-menu[data-bar="false"][data-expanded="true"] .web-menu-body { animation: web-menu-body-in var(--web-panel-motion) var(--web-control-ease) backwards; }
+.web-floating-menu[data-bar="false"][data-expanded="true"][data-upward="true"] .web-menu-body { animation-name: web-menu-body-in-up; }
 @keyframes web-menu-unfold {
-  from { clip-path: inset(var(--web-fold-top) var(--web-fold-right) var(--web-fold-bottom) var(--web-fold-left) round 22px); }
+  from { clip-path: inset(var(--web-fold-top) var(--web-fold-right) var(--web-fold-bottom) var(--web-fold-left) round var(--web-fold-radius)); }
 }
 @keyframes web-menu-body-in {
   from { opacity: 0; transform: translateY(6px); }
@@ -70,12 +71,12 @@
 }
 /* The exit mirrors the entrance: same duration, same curve, and the body retracts first.
    Native collapses the toolbar in one frame, so the fold runs before the layout commits. */
-.web-floating-menu[data-closing="true"] { animation: web-menu-fold var(--web-panel-motion) var(--web-control-ease) forwards; }
-.web-floating-menu[data-closing="true"] .web-menu-body { animation: web-menu-body-out var(--web-panel-motion) var(--web-control-ease) forwards; }
-.web-floating-menu[data-closing="true"][data-upward="true"] .web-menu-body { animation-name: web-menu-body-out-up; }
+.web-floating-menu[data-bar="false"][data-closing="true"] { animation: web-menu-fold var(--web-panel-motion) var(--web-control-ease) forwards; }
+.web-floating-menu[data-bar="false"][data-closing="true"] .web-menu-body { animation: web-menu-body-out var(--web-panel-motion) var(--web-control-ease) forwards; }
+.web-floating-menu[data-bar="false"][data-closing="true"][data-upward="true"] .web-menu-body { animation-name: web-menu-body-out-up; }
 @keyframes web-menu-fold {
   from { clip-path: inset(0 round var(--ui-popover-radius)); }
-  to { clip-path: inset(var(--web-fold-top) var(--web-fold-right) var(--web-fold-bottom) var(--web-fold-left) round 22px); }
+  to { clip-path: inset(var(--web-fold-top) var(--web-fold-right) var(--web-fold-bottom) var(--web-fold-left) round var(--web-fold-radius)); }
 }
 @keyframes web-menu-body-out {
   to { opacity: 0; transform: translateY(-4px); }
@@ -83,10 +84,10 @@
 @keyframes web-menu-body-out-up {
   to { opacity: 0; transform: translateY(4px); }
 }
-.web-floating-menu[data-expanded="true"]:has(.web-menu-grip:active) { border-color: hsl(var(--primary) / 40%); }
+.web-floating-menu[data-bar="false"][data-expanded="true"]:has(.web-menu-grip:active) { border-color: hsl(var(--primary) / 40%); }
 /* The button shares one fixed canvas and offset with the hover actions. */
 .web-menu-header { display: flex; align-items: center; width: 44px; height: 44px; flex-shrink: 0; box-sizing: border-box; background: transparent; }
-.web-floating-menu[data-expanded="true"] .web-menu-header { width: auto; height: 44px; gap: 4px; padding: 5px 6px; border: none; border-bottom: 1px solid var(--line); border-radius: 0; background: linear-gradient(180deg, hsl(var(--primary) / 4%), transparent); }
+.web-floating-menu[data-bar="false"][data-expanded="true"] .web-menu-header { width: auto; height: 44px; gap: 4px; padding: 5px 6px; border: none; border-bottom: 1px solid var(--line); border-radius: 0; background: linear-gradient(180deg, hsl(var(--primary) / 4%), transparent); }
 .web-floating-menu[data-upward="true"] { flex-direction: column-reverse; }
 .web-floating-menu[data-upward="true"] .web-menu-header { border-top: 1px solid var(--line); border-bottom: none; background: linear-gradient(0deg, hsl(var(--primary) / 4%), transparent); }
 .web-menu-trigger, .web-menu-grip { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: 42px; color: var(--ink-2); touch-action: none; }
@@ -103,8 +104,8 @@
 .web-floating-menu[data-wheel="true"][data-wheel-closing="false"] .web-menu-trigger-surface::before { opacity: 1; }
 .web-menu-trigger:active .web-menu-trigger-surface { transform: scale(.94); }
 .web-menu-trigger:hover:not(:active) .web-menu-trigger-glyph { transform: scale(1.05); }
-.web-floating-menu[data-expanded="true"] .web-menu-trigger { width: 32px; height: 32px; cursor: pointer; }
-.web-floating-menu[data-expanded="true"] .web-menu-trigger-surface { inset: 0; border-color: transparent; border-radius: var(--web-menu-item-radius); background: transparent; box-shadow: none; }
+.web-floating-menu[data-bar="false"][data-expanded="true"] .web-menu-trigger { width: 32px; height: 32px; cursor: pointer; }
+.web-floating-menu[data-bar="false"][data-expanded="true"] .web-menu-trigger-surface { inset: 0; border-color: transparent; border-radius: var(--web-menu-item-radius); background: transparent; box-shadow: none; }
 .web-menu-trigger[data-holding="true"]::after {
   content: "";
   position: absolute;
@@ -118,94 +119,201 @@
   from { opacity: .2; transform: scale(.94); }
   to { opacity: 1; transform: scale(1); }
 }
-/* Bar mode: the collapsed canvas is the capsule itself. Its width comes from the native
-   layout (pinned actions or a manual resize), so the frontend never recalculates it. */
-.web-floating-menu[data-bar="true"][data-expanded="false"] .web-menu-header {
-  width: 100%;
-  height: 44px;
-  padding: 0 5px;
-  gap: 2px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg-overlay-card);
-  backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: var(--web-control-shadow), inset 0 1px 0 var(--web-control-highlight);
-}
-.web-menu-bar-resize {
-  flex: 0 0 8px;
-  height: 26px;
+/* Bar mode: docked gray trapezoid handle; the native region clips the bevel corners cleanly. */
+.web-floating-menu[data-bar="true"] .web-menu-header {
+  position: absolute;
+  z-index: 1;
   padding: 0;
-  border-radius: 999px;
-  cursor: ew-resize;
-  touch-action: none;
+  border: none;
+  background: transparent;
 }
-.web-floating-menu .web-menu-bar-resize:hover:not(:disabled) { background: transparent; }
-.web-menu-bar-drag {
+.web-menu-bar-tab {
+  --web-bar-fill: rgb(227 231 237 / 90%);
+  --web-bar-stroke: rgb(94 108 128 / 20%);
+  --web-bar-grip: rgb(75 88 108 / 48%);
+  --web-bar-fill-hover: rgb(210 217 227 / 96%);
+  --web-bar-stroke-hover: rgb(71 85 105 / 30%);
+  --web-bar-grip-hover: rgb(30 41 59 / 86%);
+  position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 0;
-  min-width: 20px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 999px;
-  color: var(--ink-2);
-  text-align: left;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
   cursor: grab;
   touch-action: none;
 }
-.web-floating-menu .web-menu-bar-drag:hover:not(:disabled) { background: var(--hover-2); }
-.web-menu-bar-drag:active { cursor: grabbing; }
-.web-menu-bar-actions {
+.dark .web-menu-bar-tab {
+  --web-bar-fill: rgb(101 108 121 / 86%);
+  --web-bar-stroke: rgb(255 255 255 / 18%);
+  --web-bar-grip: rgb(226 232 240 / 50%);
+  --web-bar-fill-hover: rgb(122 130 145 / 94%);
+  --web-bar-stroke-hover: rgb(255 255 255 / 30%);
+  --web-bar-grip-hover: rgb(248 250 252 / 88%);
+}
+.web-floating-menu .web-menu-bar-tab:hover:not(:disabled) { background: transparent; }
+.web-floating-menu .web-menu-bar-tab:focus-visible { outline: none; }
+.web-menu-bar-tab:active { cursor: grabbing; }
+.web-menu-bar-tab [data-resize] {
+  position: absolute;
+  inset-block: 0;
+  width: min(26px, 28%);
+  cursor: ew-resize;
+}
+.web-menu-bar-tab [data-resize="start"] { left: 0; }
+.web-menu-bar-tab [data-resize="end"] { right: 0; }
+.web-menu-bar-tab:is([data-dock="left"], [data-dock="right"]) [data-resize] {
+  inset-inline: 0;
+  width: auto;
+  height: min(26px, 28%);
+  cursor: ns-resize;
+}
+.web-menu-bar-tab:is([data-dock="left"], [data-dock="right"]) [data-resize="end"] { top: auto; }
+.web-menu-bar-tab:has([data-resize]:hover) .web-menu-bar-stroke { stroke: var(--primary-color); }
+.web-menu-bar-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.web-menu-bar-fill {
+  fill: var(--web-bar-fill);
+  transition: fill 150ms var(--web-control-ease);
+}
+.web-menu-bar-stroke {
+  fill: none;
+  stroke: var(--web-bar-stroke);
+  stroke-width: 1;
+  transition: stroke 150ms var(--web-control-ease);
+}
+.web-menu-bar-grip {
+  position: relative;
+  width: 34px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--web-bar-grip);
+  pointer-events: none;
+  transition: background-color 150ms var(--web-control-ease), transform 150ms var(--web-control-ease);
+}
+.web-menu-bar-tab[data-dock="left"] .web-menu-bar-grip,
+.web-menu-bar-tab[data-dock="right"] .web-menu-bar-grip {
+  width: 3px;
+  height: 34px;
+}
+.web-menu-bar-tab:hover .web-menu-bar-fill,
+.web-menu-bar-tab:focus-visible .web-menu-bar-fill { fill: var(--web-bar-fill-hover); }
+.web-menu-bar-tab:hover .web-menu-bar-stroke,
+.web-menu-bar-tab:focus-visible .web-menu-bar-stroke { stroke: var(--web-bar-stroke-hover); }
+.web-menu-bar-tab:focus-visible .web-menu-bar-stroke { stroke: var(--primary-color); stroke-width: 1.5; }
+.web-menu-bar-tab:hover .web-menu-bar-grip,
+.web-menu-bar-tab:focus-visible .web-menu-bar-grip {
+  background: var(--web-bar-grip-hover);
+  transform: scaleX(1.25);
+}
+.web-menu-bar-tab[data-dock="left"]:hover .web-menu-bar-grip,
+.web-menu-bar-tab[data-dock="right"]:hover .web-menu-bar-grip,
+.web-menu-bar-tab[data-dock="left"]:focus-visible .web-menu-bar-grip,
+.web-menu-bar-tab[data-dock="right"]:focus-visible .web-menu-bar-grip {
+  transform: scaleY(1.25);
+}
+.web-menu-bar-tab[data-holding="true"] .web-menu-bar-stroke {
+  stroke: var(--primary-color);
+  transition: stroke max(0ms, calc(var(--web-hold-delay) - 80ms)) linear 80ms;
+}
+.web-menu-bar-tab[data-holding="true"] .web-menu-bar-grip {
+  background: var(--primary-color);
+  transition: background-color max(0ms, calc(var(--web-hold-delay) - 80ms)) linear 80ms;
+}
+.web-menu-bar-tab[data-held="true"] .web-menu-bar-stroke {
+  stroke: var(--primary-color);
+  stroke-width: 1.5;
+  transition: none;
+}
+.web-menu-bar-tab[data-held="true"] .web-menu-bar-grip {
+  background: var(--primary-color);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .web-menu-trigger[data-holding="true"]::after { animation: none; opacity: .7; }
+}
+/* Keep the handle still. Only the strip moves, so rapid re-entry reverses from
+   the current frame instead of restarting a keyframe at full size. */
+.web-bar-panel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 27px;
+  background: #eff2f6;
+  box-shadow: inset 0 0 0 1px rgb(60 75 98 / 13%), inset 0 2px var(--web-control-highlight);
+  transform-origin: var(--origin-x) var(--origin-y);
+  transition: transform var(--web-panel-motion) var(--web-control-ease),
+    opacity 120ms ease-out, border-radius 150ms var(--web-control-ease);
+}
+.dark .web-bar-panel { background: #333841; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%); }
+.web-bar-panel[data-upward="true"] { flex-direction: column-reverse; }
+.web-bar-panel[data-tabs="true"] { border-radius: 18px; }
+.web-bar-actions {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex: 0 0 54px;
+  padding: 0 8px;
   gap: 2px;
-  flex: 0 1 auto;
-  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.web-menu-bar-actions::-webkit-scrollbar { display: none; }
-.web-menu-bar-action {
-  display: inline-flex;
+.web-bar-actions .web-wheel-action {
+  flex: 0 1 40px;
+  min-width: 26px;
+  height: auto;
+  aspect-ratio: 1;
+  transition: opacity 100ms ease-out, transform 150ms var(--web-control-ease);
+}
+.web-bar-actions .web-wheel-action-reveal { animation: none; }
+.web-floating-menu .web-bar-actions button:hover:not(:disabled) { background: transparent; }
+.web-bar-actions .web-wheel-action-surface { background: var(--surface-solid); }
+.web-bar-actions .web-wheel-action[aria-expanded="true"] .web-wheel-action-surface {
+  color: var(--primary-color);
+  border-color: hsl(var(--primary) / 42%);
+}
+.web-bar-actions .web-wheel-action[data-danger] .web-wheel-action-surface { background: #fff1f0; }
+.dark .web-bar-actions .web-wheel-action[data-danger] .web-wheel-action-surface { background: #50393d; }
+.web-bar-divider { flex: 0 0 1px; height: 18px; background: var(--line-strong); margin: 0 3px; }
+.web-bar-panel .web-menu-tabs {
+  margin: 0;
+  padding: 4px 12px 12px;
+  border: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  animation: web-menu-body-in 150ms var(--web-control-ease);
+}
+.web-bar-panel[data-upward="true"] .web-menu-tabs { padding: 12px 12px 4px; animation-name: web-menu-body-in-up; }
+.web-bar-error {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  color: var(--ink-2);
-  cursor: pointer;
-  touch-action: none;
+  justify-content: space-between;
+  flex: 0 0 54px;
+  gap: 6px;
+  padding: 0 12px 0 18px;
+  color: var(--danger);
 }
-.web-menu-bar-action > svg { width: 15px; height: 15px; }
-.web-floating-menu .web-menu-bar-action:hover:not(:disabled) { color: var(--primary-color); background: var(--hover-2); }
-.web-menu-bar-action[data-danger="true"], .web-menu-bar-action[data-danger="true"] > svg { color: #d45353; }
-.dark .web-menu-bar-action[data-danger="true"], .dark .web-menu-bar-action[data-danger="true"] > svg { color: #f08080; }
-.web-menu-bar-action:active:not(:disabled) { transform: scale(.94); }
-.web-floating-menu[data-bar="true"][data-expanded="false"] .web-menu-header[data-holding="true"]::after {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  border: 1.5px solid var(--primary-color);
-  border-radius: 999px;
+.web-bar-error button { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 50%; }
+.web-floating-menu[data-closing="true"] .web-bar-panel {
+  opacity: 0;
+  transform: scale(.62, .76);
   pointer-events: none;
-  animation: web-bar-hold var(--web-hold-delay) linear forwards;
 }
-@keyframes web-bar-hold {
-  from { opacity: .2; }
-  to { opacity: 1; }
-}
-.web-floating-menu[data-bar="true"][data-expanded="false"] .web-menu-trigger { width: 32px; height: 32px; cursor: pointer; }
-.web-floating-menu[data-bar="true"][data-expanded="false"] .web-menu-trigger:hover:not(:disabled) { background: transparent; }
-.web-floating-menu[data-bar="true"][data-expanded="false"] .web-menu-trigger-surface {
-  inset: 0;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .web-menu-trigger[data-holding="true"]::after,
-  .web-menu-header[data-holding="true"]::after { animation: none; opacity: .7; }
+.web-floating-menu[data-closing="true"] .web-bar-actions button { opacity: 0; transform: scale(.84); }
+@starting-style {
+  .web-bar-panel { opacity: 0; transform: scale(.62, .76); }
+  .web-bar-actions .web-wheel-action { opacity: 0; transform: scale(.84); }
 }
 .web-menu-grip { flex: 1; min-width: 0; height: 32px; justify-content: flex-start; gap: 8px; padding: 0 7px; border: 1px solid transparent; border-radius: var(--web-menu-item-radius); cursor: grab; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
 .web-menu-grip > svg { flex-shrink: 0; opacity: .5; transition: opacity 140ms ease; }
@@ -287,10 +395,27 @@
   .web-menu-trigger:active .web-menu-trigger-surface,
   .web-menu-trigger:hover .web-menu-trigger-glyph,
   .web-wheel-action:hover .web-wheel-action-surface,
-  .web-wheel-action:active .web-wheel-action-surface { transform: none; }
+  .web-wheel-action:active .web-wheel-action-surface,
+  .web-menu-bar-tab:hover .web-menu-bar-grip,
+  .web-menu-bar-tab:focus-visible .web-menu-bar-grip { transform: none; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .web-menu-trigger-surface, .web-wheel-action-surface { background: var(--surface-solid); border-color: var(--line-strong); }
-  .web-floating-menu[data-bar="true"][data-expanded="false"] .web-menu-header { background: var(--surface-solid); border-color: var(--line-strong); }
+  .web-menu-bar-tab {
+    --web-bar-fill: #e3e7ed;
+    --web-bar-fill-hover: #d2d9e3;
+    --web-bar-stroke: var(--ink-2);
+    --web-bar-stroke-hover: var(--ink);
+    --web-bar-grip: var(--ink);
+    --web-bar-grip-hover: var(--ink);
+  }
+  .dark .web-menu-bar-tab {
+    --web-bar-fill: #656c79;
+    --web-bar-fill-hover: #7a8291;
+    --web-bar-stroke: var(--ink-2);
+    --web-bar-stroke-hover: var(--ink);
+    --web-bar-grip: var(--ink);
+    --web-bar-grip-hover: var(--ink);
+  }
   .web-floating-menu :is(.web-menu-body, .web-menu-tab-list)::-webkit-scrollbar-thumb { background-color: var(--ink-2); }
 }

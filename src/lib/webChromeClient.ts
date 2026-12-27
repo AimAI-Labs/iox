@@ -1,3 +1,5 @@
+export type WebMenuDockEdge = 'top' | 'bottom' | 'left' | 'right';
+
 export interface WebMenuLayout {
   x: number;
   y: number;
@@ -7,12 +9,18 @@ export interface WebMenuLayout {
   wheel: boolean;
   buttonX: number;
   buttonY: number;
+  dock?: WebMenuDockEdge;
+  /** Local bounds on the shared handle/menu canvas. In bar mode x/y/width/height describe the handle. */
+  barPanel?: {
+    x: number; y: number; width: number; height: number;
+    upward: boolean; tabs: boolean;
+  };
 }
 
 export interface WebChromeLayout {
   revision: number;
   headless: boolean;
-  /** Committed native projection: the collapsed menu is a horizontal bar instead of a circle. */
+  /** Committed native projection: the collapsed menu is a docked trapezoid handle instead of a circle. */
   bar: boolean;
   menu: WebMenuLayout;
 }
@@ -21,8 +29,7 @@ export interface WebMenuChange {
   expanded?: boolean;
   position?: [number, number];
   wheel?: boolean;
-  /** Preview-only bar width; the final width is committed by set_web_headless_bar_width. */
-  barWidth?: number;
+  barChange?: { resize?: { start: boolean; length: number }; tabs?: boolean };
 }
 
 interface ChromeTransport {
@@ -89,6 +96,9 @@ export function createWebChromeClient(
       const presentation = { ...changes };
       if (presentation.wheel === true) presentation.expanded = false;
       else if (presentation.expanded !== undefined) presentation.wheel ??= false;
+      if (presentation.barChange && pending?.barChange) {
+        presentation.barChange = { ...pending.barChange, ...presentation.barChange };
+      }
       pending = { ...pending, ...presentation };
       const result = new Promise<boolean>((resolve) => waiters.push(resolve));
       void flush();

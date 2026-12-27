@@ -1,10 +1,9 @@
 use serde::Serialize;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
-use crate::config::{MAX_WEB_HEADLESS_BAR_WIDTH, MIN_WEB_HEADLESS_BAR_WIDTH};
 use crate::window_manager::{WebCardFrame, WebToolbarRegion};
 use crate::AppState;
 
@@ -14,15 +13,39 @@ const CARD_BORDER: f64 = 2.0;
 const MENU_BUTTON_SIZE: f64 = 44.0;
 const MENU_MARGIN: f64 = 12.0;
 const MENU_MIN_OPEN_HEIGHT: f64 = 160.0;
-const WEB_BAR_BASE_WIDTH: f64 = 116.0;
-const WEB_BAR_ACTION_WIDTH: f64 = 30.0;
+const BAR_LONG: f64 = 128.0;
+const BAR_MIN: f64 = 88.0;
+const BAR_MAX: f64 = 720.0;
+const BAR_ROW: f64 = 54.0;
+const BAR_THICKNESS: f64 = 20.0;
+const BAR_BEVEL: f64 = 16.0;
+const BAR_EDGE_INSET: f64 = 16.0;
 
-/// One source of truth for the collapsed bar's canvas width; the frontend only reads menu.width.
-fn auto_bar_width(actions: usize) -> f64 {
-    (WEB_BAR_BASE_WIDTH + actions.min(8) as f64 * WEB_BAR_ACTION_WIDTH).clamp(
-        MIN_WEB_HEADLESS_BAR_WIDTH as f64,
-        MAX_WEB_HEADLESS_BAR_WIDTH as f64,
-    )
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DockEdge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct BarAnchor {
+    edge: DockEdge,
+    /// 沿贴边方向的中心相对比例 [0.0, 1.0]，默认 0.5（居中），窗口缩放与最大化时保持相对位置。
+    ratio: f64,
+    length: f64,
+}
+
+impl Default for BarAnchor {
+    fn default() -> Self {
+        Self {
+            edge: DockEdge::Top,
+            ratio: 0.5,
+            length: BAR_LONG,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -36,6 +59,32 @@ pub struct MenuLayout {
     pub wheel: bool,
     pub button_x: f64,
     pub button_y: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dock: Option<DockEdge>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bar_panel: Option<BarPanel>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+struct BarPanel {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    upward: bool,
+    tabs: bool,
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+pub struct BarChange {
+    resize: Option<BarResize>,
+    tabs: Option<bool>,
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+struct BarResize {
+    start: bool,
+    length: f64,
 }
 
 fn content_layout(height: u32, scale: f64, headless: bool) -> (u32, u32) {
@@ -184,7 +233,180 @@ fn calculate_menu_layout_with_width(
         wheel,
         button_x,
         button_y,
+        dock: None,
+        bar_panel: None,
     })
+}
+
+fn snap_bar_anchor(
+    viewport: (f64, f64),
+    point: (f64, f64),
+    current_edge: Option<DockEdge>,
+) -> BarAnchor {
+    let w = viewport.0.max(1.0);
+    let h = viewport.1.max(1.0);
+    let px = point.0.clamp(0.0, w);
+    let py = point.1.clamp(0.0, h);
+    let distances = [
+        (DockEdge::Top, py),
+        (DockEdge::Bottom, h - py),
+        (DockEdge::Left, px),
+        (DockEdge::Right, w - px),
+    ];
+    let (mut edge, min_dist) = distances
+        .into_iter()
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap_or((DockEdge::Top, py));
+    if let Some(current) = current_edge {
+        if let Some((_, current_dist)) = distances.into_iter().find(|(e, _)| *e == current) {
+            if current_dist - min_dist <= 0.5 {
+                edge = current;
+            }
+        }
+    }
+    let ratio = match edge {
+        DockEdge::Top | DockEdge::Bottom => (px / w).clamp(0.0, 1.0),
+        DockEdge::Left | DockEdge::Right => (py / h).clamp(0.0, 1.0),
+    };
+    BarAnchor {
+        edge,
+        ratio,
+        ..BarAnchor::default()
+    }
+}
+
+/// The canvas spans both the handle and its panel even while closed. Switching the
+/// native region then reveals the menu without moving the WebView under the pointer.
+fn calculate_bar_layout(
+    viewport: (f64, f64),
+    previous_menu: Option<MenuLayout>,
+    previous_anchor: Option<BarAnchor>,
+    expanded: Option<bool>,
+    position: Option<(f64, f64)>,
+    hub: bool,
+    change: Option<BarChange>,
+) -> Result<(MenuLayout, BarAnchor), String> {
+    if !viewport.0.is_finite() || !viewport.1.is_finite() {
+        return Err("Invalid menu viewport".into());
+    }
+    let (w, h) = (viewport.0.max(1.0), viewport.1.max(1.0));
+    let expanded = expanded.unwrap_or(previous_menu.is_some_and(|m| m.expanded));
+    let mut anchor = previous_anchor.unwrap_or_default();
+    if let Some(point) = position {
+        if !point.0.is_finite() || !point.1.is_finite() {
+            return Err("Invalid menu position".into());
+        }
+        let snapped = snap_bar_anchor(viewport, point, Some(anchor.edge));
+        anchor.edge = snapped.edge;
+        anchor.ratio = snapped.ratio;
+    }
+    let horizontal = matches!(anchor.edge, DockEdge::Top | DockEdge::Bottom);
+    let span = if horizontal { w } else { h };
+    let inset = BAR_EDGE_INSET.min(((span - BAR_MIN) / 2.0).max(0.0));
+    let limit = span - inset * 2.0;
+    let mut length = anchor.length.min(limit);
+    let mut start =
+        (anchor.ratio * span - length / 2.0).clamp(inset, (span - inset - length).max(inset));
+    // Absolute length from pointer-down survives IPC coalescing. The opposite end stays fixed.
+    if let Some(resize) = change.and_then(|c| c.resize) {
+        if !resize.length.is_finite() {
+            return Err("Invalid bar length".into());
+        }
+        let end = start + length;
+        let room = if resize.start {
+            end - inset
+        } else {
+            span - inset - start
+        };
+        length = resize.length.clamp(BAR_MIN, BAR_MAX).min(room);
+        if resize.start {
+            start = end - length;
+        }
+        anchor.length = length.max(BAR_MIN);
+        anchor.ratio = (start + length / 2.0) / span;
+    }
+    let (x, y, width, height) = match anchor.edge {
+        DockEdge::Top => (start, 0.0, length, BAR_THICKNESS.min(h)),
+        DockEdge::Bottom => (
+            start,
+            (h - BAR_THICKNESS).max(0.0),
+            length,
+            BAR_THICKNESS.min(h),
+        ),
+        DockEdge::Left => (0.0, start, BAR_THICKNESS.min(w), length),
+        DockEdge::Right => (
+            (w - BAR_THICKNESS).max(0.0),
+            start,
+            BAR_THICKNESS.min(w),
+            length,
+        ),
+    };
+    let tabs = expanded
+        && hub
+        && change.and_then(|c| c.tabs).unwrap_or_else(|| {
+            previous_menu
+                .and_then(|m| m.bar_panel)
+                .is_some_and(|p| p.tabs)
+        });
+    let gap = BAR_THICKNESS + 6.0;
+    let space_x = if horizontal {
+        MENU_MARGIN * 2.0
+    } else {
+        gap + MENU_MARGIN
+    };
+    let space_y = if horizontal {
+        gap + MENU_MARGIN
+    } else {
+        MENU_MARGIN * 2.0
+    };
+    let pw = (if hub { 400.0_f64 } else { 358.0 }).min((w - space_x).max(1.0));
+    let row = BAR_ROW.min((h - space_y).max(1.0));
+    let center_y = y + height / 2.0;
+    let upward = anchor.edge == DockEdge::Bottom || (!horizontal && center_y > h / 2.0);
+    let clamp_origin = |pos: f64, span: f64, size: f64, margin: f64| {
+        let min = margin.min((span - size).max(0.0));
+        pos.clamp(min, (span - margin - size).max(min))
+    };
+    let px = match anchor.edge {
+        DockEdge::Left => gap.min(w - pw),
+        DockEdge::Right => (w - gap - pw).max(0.0),
+        _ => clamp_origin(x + width / 2.0 - pw / 2.0, w, pw, MENU_MARGIN),
+    };
+    let row_y = match anchor.edge {
+        DockEdge::Top => gap.min(h - row),
+        DockEdge::Bottom => (h - gap - row).max(0.0),
+        _ => clamp_origin(center_y - row / 2.0, h, row, MENU_MARGIN),
+    };
+    let room = if upward { row_y } else { h - row_y - row };
+    let extra = if tabs {
+        (room - MENU_MARGIN).clamp(0.0, 300.0)
+    } else {
+        0.0
+    };
+    let py = if upward { row_y - extra } else { row_y };
+    let (left, top) = (x.min(px), y.min(py));
+    Ok((
+        MenuLayout {
+            x,
+            y,
+            width,
+            height,
+            expanded,
+            wheel: false,
+            button_x: x - left,
+            button_y: y - top,
+            dock: Some(anchor.edge),
+            bar_panel: Some(BarPanel {
+                x: px - left,
+                y: py - top,
+                width: pw,
+                height: row + extra,
+                upward,
+                tabs,
+            }),
+        },
+        anchor,
+    ))
 }
 
 /// The pure geometry tests keep the historical fixed 280px canvas.
@@ -233,6 +455,21 @@ enum ToolbarShape {
 impl ToolbarShape {
     fn bounds(self) -> tauri::Rect {
         match self {
+            ToolbarShape::Menu { menu, .. } if menu.bar_panel.is_some() => {
+                let panel = menu.bar_panel.unwrap();
+                tauri::Rect {
+                    position: tauri::LogicalPosition::new(
+                        menu.x - menu.button_x,
+                        menu.y - menu.button_y,
+                    )
+                    .into(),
+                    size: tauri::LogicalSize::new(
+                        (menu.button_x + menu.width).max(panel.x + panel.width),
+                        (menu.button_y + menu.height).max(panel.y + panel.height),
+                    )
+                    .into(),
+                }
+            }
             ToolbarShape::Menu { menu, .. } => tauri::Rect {
                 position: tauri::LogicalPosition::new(menu.x, menu.y).into(),
                 size: tauri::LogicalSize::new(menu.width, menu.height).into(),
@@ -255,6 +492,7 @@ impl ToolbarShape {
 struct WindowLayout {
     layout: WebChromeLayout,
     toolbar: ToolbarShape,
+    bar_anchor: Option<BarAnchor>,
 }
 
 /// Card corners belong to the floating window only. Maximized cards fill the work area and
@@ -267,11 +505,7 @@ fn card_radius(maximized: bool, headless: bool, native_chrome: bool, scale: f64)
     }
 }
 
-fn headless_frame(
-    size: tauri::PhysicalSize<u32>,
-    scale: f64,
-    radius: Option<i32>,
-) -> WebCardFrame {
+fn headless_frame(size: tauri::PhysicalSize<u32>, scale: f64, radius: Option<i32>) -> WebCardFrame {
     let border = (CARD_BORDER * scale).ceil() as i32;
     WebCardFrame {
         width: size.width as i32,
@@ -295,18 +529,29 @@ fn toolbar_shape(
 ) -> ToolbarShape {
     if headless {
         // Button, bar and hover modes share one canvas; only the visible region changes.
-        let region = if menu.expanded || menu.wheel {
-            WebToolbarRegion::Full
-        } else if bar {
-            // The bar fills the canvas width, so its position follows the canvas anchor.
-            let height = MENU_BUTTON_SIZE.min(menu.height);
-            WebToolbarRegion::Bar {
-                x: 0,
-                y: (menu.button_y * scale).round() as i32,
+        let region = if bar {
+            WebToolbarRegion::Trapezoid {
+                edge: menu.dock.unwrap_or(DockEdge::Top),
                 width: (menu.width * scale).round() as i32,
-                height: (height * scale).round() as i32,
-                radius: (height / 2.0 * scale).round() as i32,
+                height: (menu.height * scale).round() as i32,
+                bevel: (BAR_BEVEL * scale).round() as i32,
+                offset: (
+                    (menu.button_x * scale).round() as i32,
+                    (menu.button_y * scale).round() as i32,
+                ),
+                panel: menu.bar_panel.filter(|_| menu.expanded).map(|p| {
+                    let radius = if p.tabs { 18.0 } else { BAR_ROW / 2.0 };
+                    (
+                        (p.x * scale).round() as i32,
+                        (p.y * scale).round() as i32,
+                        ((p.x + p.width) * scale).round() as i32,
+                        ((p.y + p.height) * scale).round() as i32,
+                        (radius * scale).round() as i32,
+                    )
+                }),
             }
+        } else if menu.expanded || menu.wheel {
+            WebToolbarRegion::Full
         } else {
             WebToolbarRegion::Button {
                 x: (menu.button_x * scale).round() as i32,
@@ -336,18 +581,14 @@ pub struct WebChromeState {
     // publishing config effects can synchronously trigger window events while its lock is held.
     headless: AtomicBool,
     bar: AtomicBool,
-    bar_width: AtomicU32,
-    bar_actions: AtomicUsize,
     windows: Mutex<HashMap<String, WindowLayout>>,
 }
 
 impl WebChromeState {
-    pub fn new(headless: bool, bar: bool, bar_width: u32, bar_actions: usize) -> Self {
+    pub fn new(headless: bool, bar: bool) -> Self {
         Self {
             headless: AtomicBool::new(headless),
             bar: AtomicBool::new(headless && bar),
-            bar_width: AtomicU32::new(bar_width),
-            bar_actions: AtomicUsize::new(bar_actions),
             windows: Mutex::new(HashMap::new()),
         }
     }
@@ -366,23 +607,6 @@ impl WebChromeState {
 
     pub fn set_bar(&self, enabled: bool) {
         self.bar.store(enabled, Ordering::Relaxed);
-    }
-
-    /// 0 keeps the bar at its pinned-action-derived width.
-    pub fn bar_width(&self) -> u32 {
-        self.bar_width.load(Ordering::Relaxed)
-    }
-
-    pub fn set_bar_width(&self, width: u32) {
-        self.bar_width.store(width, Ordering::Relaxed);
-    }
-
-    pub fn bar_actions(&self) -> usize {
-        self.bar_actions.load(Ordering::Relaxed)
-    }
-
-    pub fn set_bar_actions(&self, count: usize) {
-        self.bar_actions.store(count, Ordering::Relaxed);
     }
 }
 
@@ -407,8 +631,8 @@ fn apply_layout(
     expanded: Option<bool>,
     wheel: Option<bool>,
     position: Option<(f64, f64)>,
+    bar_change: Option<BarChange>,
     relayout_content: bool,
-    bar_width_preview: Option<f64>,
 ) -> Result<WebChromeLayout, String> {
     let app = window.app_handle();
     let state = app.state::<AppState>();
@@ -433,35 +657,35 @@ fn apply_layout(
         crate::window_manager::is_native_chrome(),
         scale,
     );
-    // A resize gesture previews its width without writing config; a committed width wins over
-    // the pinned-action-derived default. The frontend only reads the returned menu.width.
-    let canvas_width = if bar {
-        let committed = state.web_chrome.bar_width();
-        bar_width_preview
-            .filter(|width| width.is_finite())
-            .or_else(|| (committed > 0).then_some(committed as f64))
-            .unwrap_or_else(|| auto_bar_width(state.web_chrome.bar_actions()))
-            .clamp(
-                MIN_WEB_HEADLESS_BAR_WIDTH as f64,
-                MAX_WEB_HEADLESS_BAR_WIDTH as f64,
-            )
-    } else {
-        280.0
-    };
     let (layout, toolbar, previous_toolbar, relayout_content) = {
         let mut windows = state.web_chrome.windows.lock().map_err(|e| e.to_string())?;
         let previous = windows.get(window.label()).copied();
-        let menu = calculate_menu_layout_with_width(
-            viewport,
-            previous.map(|old| old.layout.menu),
-            if headless { expanded } else { Some(false) },
-            // The bar keeps its own navigation surface, so hover wheels never open in that mode.
-            if headless && !bar { wheel } else { Some(false) },
-            position,
-            hub,
-            relayout_content,
-            canvas_width,
-        )?;
+        let (menu, bar_anchor) = if headless && bar {
+            let previous_bar = previous.filter(|old| old.layout.bar);
+            let (menu, anchor) = calculate_bar_layout(
+                viewport,
+                previous_bar.map(|old| old.layout.menu),
+                previous_bar.and_then(|old| old.bar_anchor),
+                expanded,
+                position,
+                hub,
+                bar_change,
+            )?;
+            (menu, Some(anchor))
+        } else {
+            let previous_round = previous.filter(|old| !old.layout.bar);
+            let menu = calculate_menu_layout_with_width(
+                viewport,
+                previous_round.map(|old| old.layout.menu),
+                if headless { expanded } else { Some(false) },
+                if headless { wheel } else { Some(false) },
+                position,
+                hub,
+                relayout_content,
+                280.0,
+            )?;
+            (menu, None)
+        };
         let layout = WebChromeLayout {
             revision: previous.map_or(1, |old| old.layout.revision + 1),
             headless,
@@ -469,7 +693,14 @@ fn apply_layout(
             menu,
         };
         let toolbar = toolbar_shape(size, scale, menu, headless, top, radius, bar);
-        windows.insert(window.label().to_string(), WindowLayout { layout, toolbar });
+        windows.insert(
+            window.label().to_string(),
+            WindowLayout {
+                layout,
+                toolbar,
+                bar_anchor,
+            },
+        );
         (
             layout,
             toolbar,
@@ -569,7 +800,7 @@ pub fn layout_window(window: &tauri::Window) {
         if window.is_minimized().unwrap_or(false) {
             return;
         }
-        if let Err(error) = apply_layout(&window, None, None, None, true, None) {
+        if let Err(error) = apply_layout(&window, None, None, None, None, true) {
             eprintln!("Web window layout failed: {error}");
         }
     });
@@ -588,8 +819,8 @@ async fn menu_layout(
     expanded: Option<bool>,
     wheel: Option<bool>,
     position: Option<(f64, f64)>,
+    bar_change: Option<BarChange>,
     require_headless: bool,
-    bar_width: Option<f64>,
 ) -> Result<WebChromeLayout, String> {
     let window = caller_window(&webview)?;
     let dispatch = window.clone();
@@ -599,7 +830,7 @@ async fn menu_layout(
             let result = if require_headless && !headless(window.app_handle()) {
                 Err("Web headless mode is disabled".into())
             } else {
-                apply_layout(&window, expanded, wheel, position, false, bar_width)
+                apply_layout(&window, expanded, wheel, position, bar_change, false)
             };
             let _ = send.send(result);
         })
@@ -609,7 +840,7 @@ async fn menu_layout(
 
 #[tauri::command]
 pub async fn get_web_chrome(webview: tauri::Webview) -> Result<WebChromeLayout, String> {
-    menu_layout(webview, None, None, None, false, None).await
+    menu_layout(webview, None, None, None, None, false).await
 }
 
 #[tauri::command]
@@ -618,32 +849,9 @@ pub async fn layout_web_menu(
     expanded: Option<bool>,
     wheel: Option<bool>,
     position: Option<(f64, f64)>,
-    bar_width: Option<f64>,
+    bar_change: Option<BarChange>,
 ) -> Result<WebChromeLayout, String> {
-    menu_layout(webview, expanded, wheel, position, true, bar_width).await
-}
-
-/// Only a local Web toolbar may resize its own bar. The width is committed through
-/// ConfigStore so the setting page draft cannot silently overwrite it.
-#[tauri::command]
-pub fn set_web_headless_bar_width(webview: tauri::Webview, width: u32) -> Result<(), String> {
-    let window = caller_window(&webview)?;
-    if !headless(window.app_handle()) || !window.app_handle().state::<AppState>().web_chrome.bar() {
-        return Err("Web headless bar is disabled".into());
-    }
-    window
-        .app_handle()
-        .state::<AppState>()
-        .config
-        .commit(|config| {
-            if config.general.web_headless_bar_width == width {
-                false
-            } else {
-                config.general.web_headless_bar_width = width;
-                true
-            }
-        })?;
-    Ok(())
+    menu_layout(webview, expanded, wheel, position, bar_change, true).await
 }
 
 fn validate_window_icon(width: u32, height: u32, length: usize) -> Result<(), String> {
@@ -825,42 +1033,32 @@ mod tests {
     }
 
     #[test]
-    fn headless_bar_clips_a_wide_pill_only_while_collapsed() {
+    fn headless_bar_defaults_to_top_center_trapezoid_and_scales_with_dpi() {
         use crate::window_manager::WebToolbarRegion;
 
+        let (collapsed, anchor) =
+            calculate_bar_layout((860.0, 640.0), None, None, None, None, false, None).unwrap();
+        assert_eq!(anchor.edge, DockEdge::Top);
+        assert_eq!(anchor.ratio, 0.5);
+        assert_eq!(collapsed.dock, Some(DockEdge::Top));
+        assert_eq!(
+            (collapsed.x, collapsed.y, collapsed.width, collapsed.height),
+            (366.0, 0.0, 128.0, 20.0)
+        );
         let size = tauri::PhysicalSize::new(860u32, 640u32);
-        let collapsed =
-            calculate_menu_layout((860.0, 640.0), None, None, None, None, false, false).unwrap();
         match toolbar_shape(size, 1.0, collapsed, true, 0, Some(12), true).region() {
-            WebToolbarRegion::Bar {
-                x,
-                y,
+            WebToolbarRegion::Trapezoid {
+                edge,
                 width,
                 height,
-                radius,
-            } => {
-                assert_eq!((x, width, height, radius), (0, 280, 44, 22));
-                assert_eq!(y, collapsed.button_y.round() as i32);
-            }
-            other => panic!("expected a bar region, got {other:?}"),
+                bevel,
+                ..
+            } => assert_eq!((edge, width, height, bevel), (DockEdge::Top, 128, 20, 16)),
+            other => panic!("expected a trapezoid region, got {other:?}"),
         }
         assert!(matches!(
             toolbar_shape(size, 1.0, collapsed, true, 0, Some(12), false).region(),
             WebToolbarRegion::Button { .. }
-        ));
-        let open = calculate_menu_layout(
-            (860.0, 640.0),
-            Some(collapsed),
-            Some(true),
-            None,
-            None,
-            false,
-            false,
-        )
-        .unwrap();
-        assert!(matches!(
-            toolbar_shape(size, 1.0, open, true, 0, Some(12), true).region(),
-            WebToolbarRegion::Full
         ));
         assert!(matches!(
             toolbar_shape(size, 1.0, collapsed, false, 0, None, true).region(),
@@ -876,73 +1074,305 @@ mod tests {
             true,
         );
         match scaled.region() {
-            WebToolbarRegion::Bar {
+            WebToolbarRegion::Trapezoid {
+                edge,
                 width,
                 height,
-                radius,
+                bevel,
                 ..
-            } => assert_eq!((width, height, radius), (560, 88, 44)),
-            other => panic!("expected a bar region, got {other:?}"),
+            } => assert_eq!((edge, width, height, bevel), (DockEdge::Top, 256, 40, 32)),
+            other => panic!("expected a trapezoid region, got {other:?}"),
         }
     }
 
     #[test]
-    fn auto_bar_width_grows_with_pinned_actions_and_stays_bounded() {
-        assert_eq!(auto_bar_width(0), MIN_WEB_HEADLESS_BAR_WIDTH as f64);
+    fn bar_snaps_to_all_four_edges_clamps_corner_inset_and_resists_corner_jitter() {
+        let viewport = (860.0, 640.0);
+        let (bottom, bottom_anchor) = calculate_bar_layout(
+            viewport,
+            None,
+            None,
+            None,
+            Some((430.0, 635.0)),
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(bottom_anchor.edge, DockEdge::Bottom);
         assert_eq!(
-            auto_bar_width(4),
-            WEB_BAR_BASE_WIDTH + 4.0 * WEB_BAR_ACTION_WIDTH
+            (bottom.x, bottom.y, bottom.width, bottom.height),
+            (366.0, 620.0, 128.0, 20.0)
         );
+        let (left, left_anchor) = calculate_bar_layout(
+            viewport,
+            Some(bottom),
+            Some(bottom_anchor),
+            None,
+            Some((10.0, 320.0)),
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(left_anchor.edge, DockEdge::Left);
         assert_eq!(
-            auto_bar_width(8),
-            WEB_BAR_BASE_WIDTH + 8.0 * WEB_BAR_ACTION_WIDTH
+            (left.x, left.y, left.width, left.height),
+            (0.0, 256.0, 20.0, 128.0)
         );
-        assert_eq!(auto_bar_width(100), auto_bar_width(8));
-        assert!(auto_bar_width(u32::MAX as usize) <= MAX_WEB_HEADLESS_BAR_WIDTH as f64);
+        let (right, right_anchor) = calculate_bar_layout(
+            viewport,
+            Some(left),
+            Some(left_anchor),
+            None,
+            Some((855.0, 10.0)),
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(right_anchor.edge, DockEdge::Right);
+        assert_eq!(right.x, 840.0);
+        assert_eq!(right.y, BAR_EDGE_INSET);
+        // 等距角落优先保持当前边，防止来回抖动
+        let kept = snap_bar_anchor((600.0, 600.0), (10.0, 10.0), Some(DockEdge::Top));
+        assert_eq!(kept.edge, DockEdge::Top);
+        let kept_left = snap_bar_anchor((600.0, 600.0), (10.0, 10.0), Some(DockEdge::Left));
+        assert_eq!(kept_left.edge, DockEdge::Left);
     }
 
     #[test]
-    fn bar_canvas_width_follows_the_requested_width() {
+    fn bar_preserves_ratio_across_resize_and_handles_tiny_viewports() {
+        let (initial, anchor) = calculate_bar_layout(
+            (800.0, 600.0),
+            None,
+            None,
+            None,
+            Some((600.0, 5.0)),
+            false,
+            None,
+        )
+        .unwrap();
+        assert!((anchor.ratio - 0.75).abs() < 1e-9);
+        assert_eq!(initial.x + initial.width / 2.0, 600.0);
+        let (resized, _) = calculate_bar_layout(
+            (1200.0, 900.0),
+            Some(initial),
+            Some(anchor),
+            None,
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(resized.x + resized.width / 2.0, 900.0);
+        assert_eq!(resized.y, 0.0);
+
+        for tiny in [(40.0, 30.0), (0.0, 0.0)] {
+            let (layout, _) =
+                calculate_bar_layout(tiny, Some(initial), Some(anchor), None, None, false, None)
+                    .unwrap();
+            assert!(layout.width >= 1.0 && layout.height >= 1.0);
+            assert!(layout.x >= 0.0 && layout.y >= 0.0);
+            assert!(layout.x.is_finite() && layout.y.is_finite());
+        }
+    }
+
+    #[test]
+    fn bar_resize_keeps_the_other_end_fixed_and_does_not_change_dock() {
+        let viewport = (860.0, 640.0);
+        let resize = |anchor, start, length| {
+            calculate_bar_layout(
+                viewport,
+                None,
+                Some(anchor),
+                None,
+                None,
+                false,
+                Some(BarChange {
+                    resize: Some(BarResize { start, length }),
+                    tabs: None,
+                }),
+            )
+        };
+        let (left, anchor) = resize(BarAnchor::default(), true, 200.0).unwrap();
+        assert_eq!((left.x, left.width), (294.0, 200.0));
+        let (right, anchor) = resize(anchor, false, 300.0).unwrap();
+        assert_eq!((right.x, right.width), (294.0, 300.0));
+        let (limited, _) = resize(anchor, true, 9999.0).unwrap();
+        assert_eq!(limited.x, BAR_EDGE_INSET);
+        assert_eq!(limited.x + limited.width, right.x + right.width);
+        assert!(resize(anchor, false, f64::NAN).is_err());
+
+        let (side, anchor) = calculate_bar_layout(
+            viewport,
+            Some(right),
+            Some(anchor),
+            None,
+            Some((0.0, 320.0)),
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!((side.y, side.height), (170.0, 300.0));
+        let (short, _) = resize(anchor, false, -10.0).unwrap();
+        assert_eq!((short.y, short.height), (170.0, BAR_MIN));
+        assert_eq!(short.dock, Some(DockEdge::Left));
+    }
+
+    #[test]
+    fn hub_tab_panel_preserves_the_action_row_and_resets_on_close() {
+        let viewport = (800.0, 640.0);
+        let (row, anchor) = calculate_bar_layout(
+            viewport,
+            None,
+            None,
+            Some(true),
+            Some((400.0, 640.0)),
+            true,
+            None,
+        )
+        .unwrap();
+        let (tabs, _) = calculate_bar_layout(
+            viewport,
+            Some(row),
+            Some(anchor),
+            None,
+            None,
+            true,
+            Some(BarChange {
+                resize: None,
+                tabs: Some(true),
+            }),
+        )
+        .unwrap();
+        let bottom = |m: MenuLayout| {
+            let panel = m.bar_panel.unwrap();
+            m.y - m.button_y + panel.y + panel.height
+        };
+        assert_eq!(bottom(row), bottom(tabs));
+        assert!(tabs.bar_panel.unwrap().tabs);
+        let (closed, _) = calculate_bar_layout(
+            viewport,
+            Some(tabs),
+            Some(anchor),
+            Some(false),
+            None,
+            true,
+            None,
+        )
+        .unwrap();
+        assert_eq!(closed.bar_panel, row.bar_panel);
+    }
+
+    #[test]
+    fn bar_expands_inward_and_follows_the_handle_while_open() {
         use crate::window_manager::WebToolbarRegion;
 
-        let narrow = calculate_menu_layout_with_width(
-            (860.0, 640.0),
-            None,
-            None,
-            None,
+        let viewport = (860.0, 640.0);
+        let (top, top_anchor) =
+            calculate_bar_layout(viewport, None, None, None, None, false, None).unwrap();
+        let (top_open, _) = calculate_bar_layout(
+            viewport,
+            Some(top),
+            Some(top_anchor),
+            Some(true),
             None,
             false,
-            false,
-            200.0,
+            None,
         )
         .unwrap();
-        assert_eq!((narrow.width, narrow.button_x), (200.0, 156.0));
-        let wide = calculate_menu_layout_with_width(
-            (860.0, 640.0),
-            None,
-            None,
-            None,
+        assert!(top_open.expanded && top_open.button_y == 0.0);
+        assert_eq!(top_open.bar_panel.unwrap().y, BAR_THICKNESS + 6.0);
+        assert_eq!(top_open.bar_panel, top.bar_panel);
+        assert!(matches!(
+            toolbar_shape(
+                tauri::PhysicalSize::new(860, 640),
+                1.0,
+                top_open,
+                true,
+                0,
+                Some(12),
+                true
+            )
+            .region(),
+            WebToolbarRegion::Trapezoid { panel: Some(_), .. }
+        ));
+        let (top_closed, _) = calculate_bar_layout(
+            viewport,
+            Some(top_open),
+            Some(top_anchor),
+            Some(false),
             None,
             false,
-            false,
-            420.0,
+            None,
         )
         .unwrap();
-        assert_eq!((wide.width, wide.button_x), (420.0, 376.0));
-        match toolbar_shape(
-            tauri::PhysicalSize::new(860u32, 640u32),
-            1.0,
-            wide,
-            true,
-            0,
-            Some(12),
-            true,
+        assert_eq!(top_closed, top);
+
+        let (bottom, bottom_anchor) = calculate_bar_layout(
+            viewport,
+            None,
+            None,
+            None,
+            Some((430.0, 635.0)),
+            false,
+            None,
         )
-        .region()
-        {
-            WebToolbarRegion::Bar { width, height, .. } => assert_eq!((width, height), (420, 44)),
-            other => panic!("expected a bar region, got {other:?}"),
-        }
+        .unwrap();
+        let (bottom_open, _) = calculate_bar_layout(
+            viewport,
+            Some(bottom),
+            Some(bottom_anchor),
+            Some(true),
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(bottom_open.expanded && bottom_open.button_y > 0.0);
+        assert_eq!(bottom_open.y + bottom_open.height, viewport.1);
+        assert!(bottom_open.bar_panel.unwrap().upward);
+
+        // 左侧靠下时，标签管理位于操作行上方
+        let (left_low, left_anchor) =
+            calculate_bar_layout(viewport, None, None, None, Some((5.0, 580.0)), false, None)
+                .unwrap();
+        let (left_open, _) = calculate_bar_layout(
+            viewport,
+            Some(left_low),
+            Some(left_anchor),
+            Some(true),
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(left_open.bar_panel.unwrap().x, BAR_THICKNESS + 6.0);
+        assert!(left_open.bar_panel.unwrap().upward);
+
+        // 展开状态下长按把手拖至右侧后收起，应保持吸附右边
+        let (moved, moved_anchor) = calculate_bar_layout(
+            viewport,
+            Some(top_open),
+            Some(top_anchor),
+            None,
+            Some((850.0, 140.0)),
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(moved_anchor.edge, DockEdge::Right);
+        let (resnapped, resnapped_anchor) = calculate_bar_layout(
+            viewport,
+            Some(moved),
+            Some(moved_anchor),
+            Some(false),
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(resnapped_anchor.edge, DockEdge::Right);
+        assert_eq!(resnapped.dock, Some(DockEdge::Right));
+        assert_eq!(resnapped.x, viewport.0 - BAR_THICKNESS);
     }
 
     #[test]
