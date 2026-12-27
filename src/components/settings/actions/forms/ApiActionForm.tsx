@@ -81,7 +81,7 @@ export const ApiActionForm: React.FC<ApiActionFormProps> = ({
           className="text-xs font-mono resize-y min-h-[64px]"
         />
         <p className="text-[10px] text-muted-foreground">
-          {t('settings.actions.promptTip')}
+          {action.actionType === 'edit' ? t('settings.actions.editTip') : t('settings.actions.promptTip')}
         </p>
       </div>
     </div>

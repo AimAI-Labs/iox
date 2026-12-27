@@ -109,7 +109,7 @@ export const providerConfigSchema = z.object({
 });
 export type ProviderConfig = z.infer<typeof providerConfigSchema>;
 
-export const actionTypeSchema = z.enum(['api', 'web', 'copy']);
+export const actionTypeSchema = z.enum(['api', 'edit', 'web', 'copy']);
 export type ActionType = z.infer<typeof actionTypeSchema>;
 
 export const actionConfigSchema = withoutNullFields(z.object({

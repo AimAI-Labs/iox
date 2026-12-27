@@ -15,6 +15,11 @@ export interface PresetActionTemplate {
   descriptionZh?: string;
 }
 
+export const EDIT_PROMPT = {
+  en: 'Correct spelling, grammar and punctuation. Preserve the original language, meaning, spacing and line breaks. Return only the corrected text, without explanations or code fences. If no changes are needed, return the input unchanged.\n\n{text}',
+  zh: '请校对下文，修正错别字、语法和标点。保留原文语言、含义、空格和换行。只输出修订后的正文，不加解释或代码围栏。无需修改时原样返回。\n\n{text}',
+};
+
 export const PRESET_ACTIONS: PresetActionTemplate[] = [
   // --- Web 官网直达 ---
   {
@@ -293,6 +298,22 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
     },
   },
 
+  {
+    category: 'api',
+    categoryLabel: 'Text Editing',
+    description: 'Review inline changes and replace the selected text',
+    descriptionZh: '逐处查看修改，确认后替换选中的原文',
+    template: {
+      defaultIdPrefix: 'act_proofread',
+      name: 'Proofread',
+      nameZh: '校对',
+      icon: 'PenTool',
+      actionType: 'edit',
+      promptTemplate: EDIT_PROMPT.en,
+      promptTemplateZh: EDIT_PROMPT.zh,
+      enabled: true,
+    },
+  },
   // --- 工具类 ---
   {
     category: 'utility',

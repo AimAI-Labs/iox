@@ -121,13 +121,16 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
   return {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    startInitial(action: ActionConfig, model: string, selectedText: string, thinkingMode: ThinkingMode = 'quick') {
-      stop(); const c = empty(action, model, '', thinkingMode); publish([c], c.id);
+    startInitial(action: ActionConfig, model: string, selectedText: string, thinkingMode: ThinkingMode = 'quick', editSelectionId?: number) {
+      stop(); const c = empty(action, model, '', thinkingMode);
+      if (action.actionType === 'edit') c.editSelectionId = editSelectionId;
+      publish([c], c.id);
       return start(c, 'selection', selectedText, [], 0, false);
     },
     /** 弹泡路径：不动既有标签（含正在流式的内容），追加并激活新标签。 */
-    startInitialAsNewTab(action: ActionConfig, model: string, selectedText: string, thinkingMode: ThinkingMode = 'quick') {
+    startInitialAsNewTab(action: ActionConfig, model: string, selectedText: string, thinkingMode: ThinkingMode = 'quick', editSelectionId?: number) {
       const next = empty(action, model, '', thinkingMode);
+      if (action.actionType === 'edit') next.editSelectionId = editSelectionId;
       publish([...snapshot.tabs, next], next.id);
       return start(next, 'selection', selectedText, [], 0, false);
     },
@@ -171,7 +174,8 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
       const c = snapshot.active;
       if (!c || c.generation || !prompt.trim() || !c.selectedModel.trim() || !Number.isInteger(index) || index < 0 || index >= c.turns.length) return null;
       if (c.turns[index].kind === 'selection' && (!c.selectedText || !c.turns[index].prompt)) return null;
-      return start(c, c.turns[index].kind, prompt, c.turns.slice(0, index), maxTurns);
+      const source = c.turns[index].kind === 'selection' ? { ...c, editSelectionId: undefined } : c;
+      return start(source, c.turns[index].kind, prompt, c.turns.slice(0, index), maxTurns);
     },
     regenerate(maxTurns: number): GenerationPlan | null {
       if (!snapshot.active || !snapshot.active.turns.length || !snapshot.active.selectedModel.trim()) return null;

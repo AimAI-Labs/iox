@@ -27,12 +27,12 @@ export function useOverlayState(config: AppConfig | null) {
     onHideComplete: () => { workspace.reset(); dispatch({ type: 'HIDE_COMPLETE' }); },
     onHideStart: () => stream.handleDetachStream(),
   });
-  const stream = useActionStream({ config, workspace, selectionText: state.selectedText,
+  const stream = useActionStream({ config, workspace, selectionText: state.selectedText, editSelectionId: state.editSelectionId,
     isPinned: state.isPinned, onShowCard: () => dispatch({ type: 'SHOW_CARD' }),
     updateWindowSize, executeGracefulHide });
   useSelectionEvents({
-    onSelectionTriggered: (text) => {
-      stream.handleDetachStream(); workspace.reset(); dispatch({ type: 'SELECTION_TRIGGERED', text });
+    onSelectionTriggered: (text, editSelectionId) => {
+      stream.handleDetachStream(); workspace.reset(); dispatch({ type: 'SELECTION_TRIGGERED', text, editSelectionId });
     },
     onFilesSelected: (files, dragId, layout) => {
       stream.handleDetachStream(); workspace.reset(); dispatch({ type: 'FILES_SELECTED', files, dragId, layout });
@@ -46,9 +46,9 @@ export function useOverlayState(config: AppConfig | null) {
   bubbleActionRef.current = state.isPinned && state.mode === 'card' && state.visible && !state.isClosing
     ? stream.handleBubbleAction : null;
   useEffect(() => {
-    const unlisten = getCurrentWebviewWindow().listen<{ actionId: string; text: string; mode: 'click' | 'quote' | 'noText' }>(
+    const unlisten = getCurrentWebviewWindow().listen<{ actionId: string; text: string; mode: 'click' | 'quote' | 'noText'; editSelectionId?: number }>(
       'bubble-action',
-      (event) => { void bubbleActionRef.current?.(event.payload.actionId, event.payload.text, event.payload.mode); },
+      ({ payload }) => { void bubbleActionRef.current?.(payload.actionId, payload.text, payload.mode, payload.editSelectionId); },
     );
     return () => { unlisten.then((fn) => fn()); };
   }, []);

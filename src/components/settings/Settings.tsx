@@ -149,7 +149,7 @@ export const Settings: React.FC<SettingsProps> = ({ config, onSave }) => {
       name: preset?.name || t('settings.actions.defaultName'),
       icon: preset?.icon || "Sparkles",
       actionType: preset?.actionType || "api",
-      providerId: preset?.actionType === "api" ? (preset?.providerId || defaultProviderId) : undefined,
+      providerId: preset?.actionType === "api" || preset?.actionType === "edit" ? (preset.providerId || defaultProviderId) : undefined,
       promptTemplate: preset?.promptTemplate || (preset?.actionType === "api" ? t('settings.actions.defaultPromptTemplate') : undefined),
       urlTemplate: preset?.urlTemplate || "",
       copyToClipboard: preset?.copyToClipboard ?? false,

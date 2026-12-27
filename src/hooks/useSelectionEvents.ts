@@ -5,13 +5,14 @@ import { OverlayMode } from '@/state/overlayReducer';
 import type { FileMenuLayout } from '@/lib/file-drop';
 
 interface SelectionEventPayload {
+  editSelectionId?: number;
   text: string;
   cursorX: number;
   cursorY: number;
 }
 
 interface UseSelectionEventsProps {
-  onSelectionTriggered: (text: string) => void;
+  onSelectionTriggered: (text: string, editSelectionId?: number) => void;
   onFilesSelected: (files: string[], dragId: number, layout: FileMenuLayout) => void;
   onRequestHide: () => void;
   cancelCloseTimer: () => void;
@@ -27,7 +28,7 @@ export function useSelectionEvents(props: UseSelectionEventsProps) {
       // Native routing sends pinned selections only to the separate popup.
       const { cancelCloseTimer, onSelectionTriggered, updateWindowSize } = latest.current;
       cancelCloseTimer();
-      onSelectionTriggered(event.payload.text);
+      onSelectionTriggered(event.payload.text, event.payload.editSelectionId);
       // 钉住是跨会话偏好：划词不重置后端 Pin 状态。
       // 后端以「钉住 && 可见 && 卡片态」判定零打扰，气泡态划词照常刷新且 Pin 保留
       updateWindowSize('bubble', false);

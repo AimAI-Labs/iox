@@ -39,6 +39,8 @@ export interface PendingConversationSave {
 }
 
 export interface Conversation {
+  /** Only the live selection can authorize a replacement. Never persist this handle. */
+  editSelectionId?: number;
   id: string;
   title: string;
   action: ActionConfig;

@@ -7,6 +7,7 @@ import type { AppConfig } from '@/types/config';
 
 interface SelectionPayload {
   selectionId: number;
+  editSelectionId?: number;
   text: string;
 }
 
@@ -36,7 +37,7 @@ export function BubblePopup({ config }: { config: AppConfig }) {
 
   const dispatch = async (actionId: string, mode: 'click' | 'quote' | 'noText') => {
     if (await consume()) {
-      await emitTo('overlay', 'bubble-action', { actionId, text, mode });
+      await emitTo('overlay', 'bubble-action', { actionId, text, mode, editSelectionId: selection.editSelectionId });
     }
   };
 

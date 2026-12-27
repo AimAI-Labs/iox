@@ -16,13 +16,14 @@ interface UseActionStreamProps {
   config: AppConfig | null;
   workspace: ConversationWorkspace;
   selectionText: string;
+  editSelectionId?: number;
   isPinned: boolean;
   onShowCard: () => void;
   updateWindowSize: (mode: OverlayMode, allowFocus?: boolean, customSize?: { width: number; height: number }) => Promise<void>;
   executeGracefulHide: () => void;
 }
 
-export function useActionStream({ config, workspace, selectionText, isPinned, onShowCard,
+export function useActionStream({ config, workspace, selectionText, editSelectionId, isPinned, onShowCard,
   updateWindowSize, executeGracefulHide }: UseActionStreamProps) {
   const { t, resolvedLanguage } = useTranslation();
   const clientRef = useRef<ActionStreamClient | null>(null);
@@ -100,12 +101,12 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     const thinkingMode = workspace.getSnapshot().active?.thinkingMode;
     if (!model.trim()) {
       handleDetachStream();
-      const failed = workspace.startInitial(action, model, selectionText, thinkingMode);
+      const failed = workspace.startInitial(action, model, selectionText, thinkingMode, editSelectionId);
       workspace.finish(failed.generationId, { error: `⚠️ ${t('card.noModelAvailable')}` });
       onShowCard();
       await updateWindowSize('card', true); return;
     }
-    const plan = workspace.startInitial(action, model, selectionText, thinkingMode);
+    const plan = workspace.startInitial(action, model, selectionText, thinkingMode, editSelectionId);
     onShowCard();
     await send(plan, () => updateWindowSize('card', true));
   };
@@ -140,6 +141,7 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
   // 不同动作继续生成，同动作替换时由流客户端结束旧标签的 generation。
   const handleBubbleAction = async (
     actionId: string, text: string, mode: 'click' | 'quote' | 'noText',
+    popupSelectionId?: number,
   ) => {
     const action = config?.actions.find((a) => a.id === actionId);
     if (!action?.enabled) return;
@@ -165,11 +167,11 @@ export function useActionStream({ config, workspace, selectionText, isPinned, on
     }
     const model = defaultModel(action);
     if (!model.trim()) {
-      const failed = workspace.startInitialAsNewTab(action, model, text, thinkingMode);
+      const failed = workspace.startInitialAsNewTab(action, model, text, thinkingMode, popupSelectionId);
       workspace.finish(failed.generationId, { error: `⚠️ ${t('card.noModelAvailable')}` });
       onShowCard(); return;
     }
-    const plan = workspace.startInitialAsNewTab(action, model, text, thinkingMode);
+    const plan = workspace.startInitialAsNewTab(action, model, text, thinkingMode, popupSelectionId);
     onShowCard();
     await send(plan);
   };

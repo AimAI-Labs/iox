@@ -2,6 +2,7 @@ import React from "react";
 import {
   Trash2,
   Bot,
+  PenLine,
   Globe,
   Copy,
   GripVertical,
@@ -23,6 +24,7 @@ import {
   Switch,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { EDIT_PROMPT } from "@/lib/presetActions";
 import { ApiActionForm } from "./forms/ApiActionForm";
 import { WebActionForm } from "./forms/WebActionForm";
 import { CopyActionForm } from "./forms/CopyActionForm";
@@ -133,11 +135,12 @@ export const ActionCardItem: React.FC<ActionCardItemProps> = ({
               className={cn(
                 "text-[10px] px-1.5 py-0.5 rounded font-mono font-medium shrink-0",
                 action.actionType === "api" && "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20",
+                action.actionType === "edit" && "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20",
                 action.actionType === "web" && "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20",
                 action.actionType === "copy" && "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
               )}
             >
-              {action.actionType === "api" ? (isZh ? "API 流式" : "API Stream") : action.actionType === "web" ? (isZh ? "Web 官网" : "Web Hub") : (isZh ? "复制" : "Copy")}
+              {action.actionType === "edit" ? t('settings.actions.editType') : action.actionType === "api" ? (isZh ? "API 流式" : "API Stream") : action.actionType === "web" ? (isZh ? "Web 官网" : "Web Hub") : (isZh ? "复制" : "Copy")}
             </span>
           </div>
 
@@ -178,7 +181,12 @@ export const ActionCardItem: React.FC<ActionCardItemProps> = ({
                   onChange={(val) => {
                     const newType = val as ActionType;
                     const updates: Partial<ActionConfig> = { actionType: newType };
-                    if (newType === "api" && !action.providerId) {
+                    if (newType === "edit") {
+                      updates.providerId = action.providerId || providers[0]?.id;
+                      if (!action.promptTemplate || action.promptTemplate === t('settings.actions.defaultPromptTemplate')) {
+                        updates.promptTemplate = EDIT_PROMPT[isZh ? 'zh' : 'en'];
+                      }
+                    } else if (newType === "api" && !action.providerId) {
                       updates.providerId = providers[0]?.id || "deepseek";
                       updates.promptTemplate = action.promptTemplate || (isZh ? "请分析以下内容：\n\n{text}" : "Please analyze the following content:\n\n{text}");
                     } else if (newType === "web" && !action.urlTemplate) {
@@ -188,6 +196,7 @@ export const ActionCardItem: React.FC<ActionCardItemProps> = ({
                   }}
                   options={[
                     { value: "api", label: isZh ? "API 流式卡片模式 (原生展开)" : "API Streaming Card", icon: Bot },
+                    { value: "edit", label: t('settings.actions.editType'), icon: PenLine },
                     { value: "web", label: isZh ? "Web 官网原生浮窗 (免API登录)" : "Web Hub Window", icon: Globe },
                     { value: "copy", label: isZh ? "快捷复制动作 (直接入剪贴板)" : "Copy to Clipboard", icon: Copy },
                   ]}
@@ -206,7 +215,7 @@ export const ActionCardItem: React.FC<ActionCardItemProps> = ({
             </div>
 
             {/* 差异化子表单 */}
-            {action.actionType === "api" && (
+            {(action.actionType === "api" || action.actionType === "edit") && (
               <ApiActionForm
                 action={action}
                 providers={providers}

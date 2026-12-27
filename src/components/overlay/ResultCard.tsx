@@ -14,6 +14,7 @@ import { TabItem } from '@/components/overlay/TabBar';
 import { LoadingState } from '@/components/overlay/LoadingState';
 import { ThinkingBlock } from '@/components/overlay/ThinkingBlock';
 import { MarkdownContent } from '@/components/overlay/MarkdownContent';
+import { EditPreview } from '@/components/overlay/EditPreview';
 import { StreamingCursor } from '@/components/overlay/StreamingCursor';
 import { PromptBar } from '@/components/overlay/PromptBar';
 import { ResponseToolbar } from '@/components/overlay/ResponseToolbar';
@@ -566,6 +567,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
               } = parseThinkingAndMain(turn.rawAssistantText);
 
               const displayTurnModel = turn.model;
+              const editingSelection = action.actionType === 'edit' && turn.kind === 'selection';
               const displayTurnDuration = turn.duration;
 
               return (
@@ -618,7 +620,12 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                       )}
 
                       {/* Markdown 正文 */}
-                      {turnMain && (
+                      {editingSelection && turn.status === 'complete' && !turnIsThinking && turnMain.trim() ? (
+                        <EditPreview key={turn.id} original={turn.prompt} corrected={turnMain}
+                          selectionId={conversation.editSelectionId} />
+                      ) : editingSelection && turnMain ? (
+                        <div className="whitespace-pre-wrap break-words">{turnMain}</div>
+                      ) : turnMain && (
                         <div className="relative" data-answer-markdown={turn.id}>
                           <MarkdownContent
                             content={turnMain}

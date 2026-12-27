@@ -2,6 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mountConversationView, nodes } from './helpers/conversation-view.mjs';
 const action={id:'a',name:'Action',icon:'Sparkles',providerId:'p'};
+
+test('only a finished editing selection can preview replacement, never reasoning, partial or follow-up text', () => {
+  const editing = { ...action, actionType: 'edit' };
+  const input = { action: editing, selectedText: 'old', editSelectionId: 42 };
+  const selected = turn({ kind: 'selection', prompt: 'old', answer: '<think>reasoning</think>new' });
+  const { view } = mount(conversation({ ...input, turns: [selected] }));
+  const preview = nodes(view.tree, 'EditPreview')[0].props;
+  assert.equal(preview.original, 'old');
+  assert.equal(preview.corrected, 'new');
+  assert.equal(preview.selectionId, 42);
+  for (const patch of [{ status: 'streaming' }, { status: 'canceled' }, { status: 'error' },
+    { answer: '<think>unfinished' }, { answer: '   ' }, { kind: 'followUp' }]) {
+    view.render({ conversation: conversation({ ...input, turns: [{ ...selected, ...patch }] }) });
+    assert.equal(nodes(view.tree, 'EditPreview').length, 0);
+  }
+});
 const turn=(patch={})=>({id:'t1',kind:'followUp',prompt:'question',answer:'literal\n\n---\n**追问：** still answer\n\n<!-- iox:answer -->\n\ntext',model:'historic',duration:1.7,status:'complete',...patch});
 const conversation=(patch={})=>({id:'c1',action,selectedText:'',selectedModel:'current',thinkingMode:'quick',initialInput:'',turns:[turn()],generation:null,error:null,...patch});
 function mount(c=conversation()) {const calls=[];return {calls,view:mountConversationView({conversation:c,providers:[],isPinned:false,tabs:[{id:'c1',title:'One',isLoading:false},{id:'c2',title:'Two',isLoading:false}],activeTabId:'c1',chatSessions:{isPanelOpen:false,sessions:[]},onSelectTab:id=>calls.push(id),onCloseTab(){},onCloseOtherTabs(){},onCloseLeftTabs(){},onCloseRightTabs(){},onNewChat(){},onModelChange(){},onSendFollowUp(){},onCancel(){},onPinToggle(){},onClose(){}})};}

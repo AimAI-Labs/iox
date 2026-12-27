@@ -54,7 +54,7 @@ function validatePersisted(value: unknown): PersistedConversation {
   if (!value || typeof value !== 'object' || !('version' in value) || value.version !== 1) throw new Error('Unsupported conversation version');
   const c = value as PersistedConversation;
   if (!c.action || typeof c.action.id !== 'string' || typeof c.action.name !== 'string'
-    || typeof c.action.icon !== 'string' || !['api', 'web', 'copy'].includes(c.action.actionType)
+    || typeof c.action.icon !== 'string' || !['api', 'edit', 'web', 'copy'].includes(c.action.actionType)
     || typeof c.action.enabled !== 'boolean' || typeof c.selectedModel !== 'string'
     || !['quick', 'low', 'deep', 'max'].includes(c.thinkingMode) || !Array.isArray(c.turns)
     || c.turns.some((t) => !t || typeof t.id !== 'string' || !['selection', 'followUp'].includes(t.kind)

@@ -7,6 +7,7 @@ export interface OverlayState {
   mode: OverlayMode;
   visible: boolean;
   selectedText: string;
+  editSelectionId?: number;
   selectedFiles: string[];
   fileDragId: number | null;
   fileMenuLayout: FileMenuLayout | null;
@@ -24,7 +25,7 @@ export const initialOverlayState: OverlayState = {
   fileMenuLayout: null, isPinned: getInitialPinnedState(), isClosing: false, animKey: 0,
 };
 export type OverlayAction =
-  | { type: 'SELECTION_TRIGGERED'; text: string }
+  | { type: 'SELECTION_TRIGGERED'; text: string; editSelectionId?: number }
   | { type: 'FILES_SELECTED'; files: string[]; dragId: number; layout: FileMenuLayout }
   | { type: 'SHOW_CARD' }
   | { type: 'SET_PINNED'; isPinned: boolean }
@@ -35,7 +36,7 @@ export type OverlayAction =
 export function overlayReducer(state: OverlayState, action: OverlayAction): OverlayState {
   switch (action.type) {
     case 'SELECTION_TRIGGERED':
-      return { ...initialOverlayState, visible: true, selectedText: action.text,
+      return { ...initialOverlayState, visible: true, selectedText: action.text, editSelectionId: action.editSelectionId,
         isPinned: state.isPinned, animKey: state.animKey + 1 };
     case 'FILES_SELECTED':
       return { ...initialOverlayState, visible: true, selectedFiles: action.files,

@@ -24,7 +24,8 @@ export const FloatingMenu: React.FC<FloatingMenuProps> = ({
   const { t } = useTranslation();
   const [inputText, setInputText] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
-  const enabledActions = config.actions.filter((action) => action.enabled);
+  // Editing requires the original selection captured by the selection toolbar.
+  const enabledActions = config.actions.filter((action) => action.enabled && action.actionType !== 'edit');
   const defaultAction = enabledActions.find((action) => action.actionType === 'api') || enabledActions[0];
   const canSend = Boolean(defaultAction && (inputText.trim() || selectedText));
 
