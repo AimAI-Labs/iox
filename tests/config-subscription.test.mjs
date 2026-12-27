@@ -21,17 +21,23 @@ const deferred = () => {
 const flush = () => new Promise(setImmediate);
 const config = (delay) => ({ ...fixture, general: { ...fixture.general, webDragHoldDelayMs: delay } });
 
-function setup({ main = false, storage } = {}) {
+function setup({ main = false, storage, visibilityState = 'visible' } = {}) {
   const registration = deferred();
   const reads = [];
   const writes = [];
   const values = [];
   const effects = [];
   const exports = {};
+  const listeners = new Map();
   let emit;
   let unlistened = 0;
   let cursor = 0, timer, reloads = 0;
-  vm.runInNewContext(hookJs, { exports, console, sessionStorage: storage,
+  const doc = {
+    visibilityState,
+    addEventListener: (name, fn) => listeners.set(name, fn),
+    removeEventListener: (name, fn) => { if (listeners.get(name) === fn) listeners.delete(name); },
+  };
+  vm.runInNewContext(hookJs, { exports, console, sessionStorage: storage, document: doc,
     window: { location: { reload: () => reloads++ } },
     setTimeout: callback => { timer = callback; return 1; },
     clearTimeout: () => { timer = undefined; },
@@ -63,9 +69,14 @@ function setup({ main = false, storage } = {}) {
     clearTimer = effects[1]();
     return current;
   }
+  function setVisibility(next) {
+    doc.visibilityState = next;
+    listeners.get('visibilitychange')?.();
+  }
   function cleanup() { unsubscribe(); clearTimer?.(); }
   return { hook, values, reads, writes, cleanup, emit: (payload) => emit({ payload }),
-    render, timeout: () => timer?.(), reloads: () => reloads,
+    render, timeout: () => timer?.(), reloads: () => reloads, setVisibility,
+    hasTimer: () => timer !== undefined,
     subscribe: () => registration.resolve(() => { unlistened++; }), unlistened: () => unlistened };
 }
 
@@ -121,6 +132,50 @@ test('late listener registration is cleaned up without fetching after unmount', 
   await flush();
   assert.equal(h.reads.length, 0);
   assert.equal(h.unlistened(), 1);
+});
+
+test('hidden windows defer the reload budget until visible and clear it once config loads', async () => {
+  const store = new Map();
+  const storage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+  };
+  const h = setup({ main: true, storage, visibilityState: 'hidden' });
+  h.subscribe();
+  await flush();
+  assert.equal(h.hasTimer(), false);
+  h.timeout();
+  assert.equal(h.reloads(), 0);
+  assert.equal(store.size, 0);
+
+  h.setVisibility('visible');
+  assert.equal(h.hasTimer(), true);
+  h.timeout();
+  assert.equal(h.reloads(), 1);
+  assert.equal(store.get('iox_config_boot_reloads'), '1');
+
+  h.reads[0].resolve(config(300));
+  await flush();
+  assert.equal(store.has('iox_config_boot_reloads'), false);
+  h.cleanup();
+});
+
+test('a read rejected while hidden retries automatically when the window becomes visible', async () => {
+  const h = setup({ main: true, visibilityState: 'hidden' });
+  h.subscribe();
+  await flush();
+  h.reads[0].reject(new Error('hidden failure'));
+  await flush();
+  h.render();
+  assert.equal(h.reads.length, 1);
+  h.setVisibility('visible');
+  await flush();
+  assert.equal(h.reads.length, 2);
+  h.reads[1].resolve(config(300));
+  await flush();
+  assert.equal(h.render().bootStuck, false);
+  h.cleanup();
 });
 
 test('ordinary config saves preserve toolbar-owned pins inside the native commit', async () => {

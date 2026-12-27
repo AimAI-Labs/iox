@@ -22,7 +22,7 @@ function readConfig(raw: unknown): { config: AppConfig; error: string | null } {
  * 设置页首屏可能卡在事件注册或首次配置读取。仅对超时自动重载，
  * 明确失败直接提供重试，其他窗口不自动刷新。
  */
-const BOOT_RELOAD_MS = 5000;
+const BOOT_RELOAD_MS = 2000;
 const BOOT_RELOAD_LIMIT = 2;
 const BOOT_RELOAD_KEY = 'iox_config_boot_reloads';
 
@@ -34,6 +34,10 @@ function reserveBootReload(): boolean {
     sessionStorage.setItem(BOOT_RELOAD_KEY, String(attempts + 1));
     return true;
   } catch { return false; }
+}
+
+function clearBootReloads() {
+  try { sessionStorage.removeItem(BOOT_RELOAD_KEY); } catch { /* ignore */ }
 }
 
 export function useConfig(reloadOnTimeout = false) {
@@ -50,6 +54,8 @@ export function useConfig(reloadOnTimeout = false) {
       const data = await invoke<unknown>('get_config');
       if (version !== readVersion.current) return;
       const result = readConfig(data);
+      clearBootReloads();
+      setTimedOut(false);
       setConfig(result.config);
       setError(result.error);
     } catch (err) {
@@ -85,6 +91,8 @@ export function useConfig(reloadOnTimeout = false) {
       if (disposed) return;
       readVersion.current++;
       const result = readConfig(event.payload);
+      clearBootReloads();
+      setTimedOut(false);
       setConfig(result.config);
       setError(result.error);
       setLoading(false);
@@ -105,15 +113,52 @@ export function useConfig(reloadOnTimeout = false) {
   }, [fetchConfig]);
 
   useEffect(() => {
-    if (config || !loading) return;
-    const timer = setTimeout(() => {
-      setTimedOut(true);
-      if (reloadOnTimeout && reserveBootReload()) {
-        try { window.location.reload(); } catch { /* 保留手动重试 */ }
+    if (config) return;
+    const doc = typeof document !== 'undefined' ? document : undefined;
+    const isVisible = () => !doc || doc.visibilityState !== 'hidden';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
       }
-    }, BOOT_RELOAD_MS);
-    return () => clearTimeout(timer);
-  }, [config, loading, reloadOnTimeout]);
+    };
+
+    const scheduleTimer = () => {
+      clearTimer();
+      if (!loading || !isVisible()) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (!isVisible()) return;
+        setTimedOut(true);
+        if (reloadOnTimeout && reserveBootReload()) {
+          try { window.location.reload(); } catch { /* 保留手动重试 */ }
+        }
+      }, BOOT_RELOAD_MS);
+    };
+
+    scheduleTimer();
+
+    const onVisibilityChange = () => {
+      if (!isVisible()) {
+        clearTimer();
+        return;
+      }
+      if (!loading) {
+        // 隐藏期间首次读取失败时，窗口首次显示自动再试一次
+        void fetchConfig();
+      } else {
+        scheduleTimer();
+      }
+    };
+
+    doc?.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearTimer();
+      doc?.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [config, loading, reloadOnTimeout, fetchConfig]);
 
   return {
     config,

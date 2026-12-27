@@ -1,9 +1,11 @@
 import { useState, Suspense, lazy, type ReactNode } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useConfig } from '@/hooks/useConfig';
 import { useTheme } from '@/hooks/useTheme';
 import { I18nProvider, useTranslation } from '@/hooks/useTranslation';
-import { ThemeProvider } from '@/themes/ThemeProvider';
+import { ThemeProvider, useUiTheme } from '@/themes/ThemeProvider';
+import { MacTitleBar } from '@/components/MacTitleBar';
 import { FloatingBall } from '@/components/overlay';
 import { OverlaySurface } from '@/components/overlay/OverlaySurface';
 import { BubblePopup } from '@/components/overlay/BubblePopup';
@@ -17,30 +19,44 @@ const WebTitleBar = lazy(() => import('@/components/web').then((m) => ({ default
 const WebFrame = lazy(() => import('@/components/web/WebFrame').then((m) => ({ default: m.WebFrame })));
 
 /**
- * 加载占位视图。首屏看门狗重载用尽后，给出可见的手动重载入口（等价 F5）。
- * 必须挂在 I18nProvider 之下才能取到文案；配置未就绪时按默认语言呈现。
+ * 加载占位视图。首屏看门狗重载用尽后，给出可见的手动重载入口（等价 F5），
+ * 并保留自绘标题栏以便在异常挂起时仍可拖动或关闭窗口。
  */
-function BootScreen({ stuck }: { stuck: boolean }) {
+function BootScreen({ stuck, windowLabel }: { stuck: boolean; windowLabel: string }) {
   const { t } = useTranslation();
+  const uiTheme = useUiTheme();
+  const isHistory = windowLabel === 'history';
   return (
-    <div className="flex flex-col items-center justify-center gap-3 min-h-screen bg-zinc-950">
-      <div className="flex items-center gap-1.5">
-        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:-0.3s]" />
-        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:-0.15s]" />
-        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" />
-      </div>
-      {stuck && (
-        <div className="flex items-center gap-2 text-xs text-zinc-400">
-          <span>{t('common.configLoadFailed')}</span>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="rounded border border-zinc-700 px-2 py-1 text-zinc-200 hover:bg-zinc-800"
-          >
-            {t('common.retry')}
-          </button>
+    <div className="w-screen h-screen bg-transparent flex items-center justify-center box-border overflow-hidden select-none">
+      <div className="app-window-frame w-full h-full flex flex-col bg-[var(--bg-overlay-card)] text-foreground rounded-[var(--ui-window-radius)] border border-black/10 dark:border-white/10 overflow-hidden backdrop-blur-2xl">
+        {uiTheme.windowChrome === 'custom' && (
+          <MacTitleBar
+            title={isHistory ? t('sessionViewer.title') : t('settings.title')}
+            onClose={isHistory ? () => { void invoke('hide_history_window').catch(() => {}); } : undefined}
+            onMinimize={isHistory ? () => { void invoke('minimize_history_window').catch(() => {}); } : undefined}
+            onMaximize={isHistory ? () => { void invoke('toggle_maximize_history_window').catch(() => {}); } : undefined}
+          />
+        )}
+        <div className="flex flex-1 flex-col items-center justify-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:-0.3s]" />
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:-0.15s]" />
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" />
+          </div>
+          {stuck && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span>{t('common.configLoadFailed')}</span>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="rounded border border-border px-2 py-1 text-foreground hover:bg-muted"
+              >
+                {t('common.retry')}
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -50,7 +66,8 @@ export function App() {
     try { return getCurrentWebviewWindow().label; }
     catch { return 'main'; }
   });
-  const { config, loading, bootStuck, updateConfig } = useConfig(windowLabel === 'main');
+  const canAutoReload = ['main', 'history', 'overlay', 'bubble', 'floating_ball'].includes(windowLabel);
+  const { config, loading, bootStuck, updateConfig } = useConfig(canAutoReload);
   const urlParams = new URLSearchParams(window.location.search);
   const isWebTitleBar = urlParams.get('view') === 'web_titlebar' || windowLabel.endsWith('_bar');
 
@@ -68,7 +85,7 @@ export function App() {
     }
     return withTheme(
       <I18nProvider languageSetting={config?.general.language}>
-        <BootScreen stuck={bootStuck} />
+        <BootScreen stuck={bootStuck} windowLabel={windowLabel} />
       </I18nProvider>
     );
   }

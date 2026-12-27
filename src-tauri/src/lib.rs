@@ -319,6 +319,25 @@ fn toggle_maximize_overlay(app: AppHandle) -> Result<bool, String> {
     }
 }
 
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingHistoryOpen {
+    session_id: Option<String>,
+}
+
+static PENDING_SETTINGS_TAB: Mutex<Option<String>> = Mutex::new(None);
+static PENDING_HISTORY_SESSION: Mutex<Option<PendingHistoryOpen>> = Mutex::new(None);
+
+#[tauri::command]
+fn take_pending_settings_tab() -> Option<String> {
+    PENDING_SETTINGS_TAB.lock().ok()?.take()
+}
+
+#[tauri::command]
+fn take_pending_history_session() -> Option<PendingHistoryOpen> {
+    PENDING_HISTORY_SESSION.lock().ok()?.take()
+}
+
 #[tauri::command]
 fn focus_overlay(app: AppHandle) {
     overlay::focus(&app);
@@ -336,7 +355,10 @@ fn show_main_window(app: AppHandle, target_tab: Option<String>) -> Result<(), St
         let _ = window.unminimize();
         let _ = window.set_focus();
         if let Some(tab) = target_tab {
-            let _ = app.emit("open_settings_tab", tab);
+            if let Ok(mut pending) = PENDING_SETTINGS_TAB.lock() {
+                *pending = Some(tab.clone());
+            }
+            let _ = app.emit_to("main", "open_settings_tab", tab);
         }
         Ok(())
     } else {
@@ -394,8 +416,13 @@ fn open_history_window(app: AppHandle, session_id: Option<String>) -> Result<(),
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        if let Ok(mut pending) = PENDING_HISTORY_SESSION.lock() {
+            *pending = Some(PendingHistoryOpen {
+                session_id: session_id.clone(),
+            });
+        }
         // 窗口常驻隐藏，定位请求交给已挂载的前端；重复打开按新请求刷新
-        let _ = app.emit("open_history_session", session_id);
+        let _ = app.emit_to("history", "open_history_session", session_id);
         Ok(())
     } else {
         Err("History window not found".to_string())
@@ -897,6 +924,8 @@ pub fn run() {
             hide_bubble_popup,
             start_bubble_dragging,
             show_main_window,
+            take_pending_settings_tab,
+            take_pending_history_session,
             hide_main_window,
             minimize_main_window,
             toggle_maximize_main_window,

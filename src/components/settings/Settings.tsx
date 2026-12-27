@@ -42,20 +42,28 @@ export const Settings: React.FC<SettingsProps> = ({ config, onSave }) => {
     formDataRef.current = formData;
   }, [formData]);
 
-  // 监听来自其他窗口或快捷调起的 Tab 切换指令
+  // 监听来自其他窗口或快捷调起的 Tab 切换指令（并消费首屏加载/重载期间挂起的目标 Tab）
   useEffect(() => {
+    const validTabs = ["providers", "actions", "api_card", "sessions", "web_sessions", "web", "general", "blacklist", "sync"];
     let unlisten: (() => void) | undefined;
-    listen<string>("open_settings_tab", (event) => {
-      if (
-        event.payload &&
-        ["providers", "actions", "api_card", "sessions", "web_sessions", "web", "general", "blacklist", "sync"].includes(event.payload)
-      ) {
-        setActiveTab(event.payload as SettingsTab);
+    let disposed = false;
+    const applyTab = (tab: string | null | undefined) => {
+      if (tab && validTabs.includes(tab)) {
+        setActiveTab(tab as SettingsTab);
       }
+    };
+    listen<string>("open_settings_tab", (event) => {
+      applyTab(event.payload);
+      void invoke('take_pending_settings_tab').catch(() => {});
     }).then((fn) => {
+      if (disposed) { fn(); return; }
       unlisten = fn;
+      void invoke<string | null>('take_pending_settings_tab')
+        .then((pending) => { if (!disposed) applyTab(pending); })
+        .catch(() => {});
     });
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, []);

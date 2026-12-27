@@ -34,19 +34,33 @@ export const HistoryWindow: React.FC<HistoryWindowProps> = ({ config }) => {
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
+    let disposed = false;
     listen<string | null>(OPEN_REQUEST_EVENT, (event) => {
       setRequest((previous) => ({
         sessionId: event.payload ?? null,
         revision: previous.revision + 1,
       }));
+      void invoke('take_pending_history_session').catch(() => {});
     })
       .then((fn) => {
+        if (disposed) { fn(); return; }
         unlisten = fn;
+        void invoke<{ sessionId: string | null } | null>('take_pending_history_session')
+          .then((pending) => {
+            if (!disposed && pending) {
+              setRequest((previous) => ({
+                sessionId: pending.sessionId ?? null,
+                revision: previous.revision + 1,
+              }));
+            }
+          })
+          .catch(() => {});
       })
       .catch((error) => {
         console.warn('Failed to listen for history window requests:', error);
       });
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, []);
