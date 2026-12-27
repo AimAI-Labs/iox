@@ -38,16 +38,35 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install
 
+      - name: Detect updater signing key
+        id: signing
+        shell: pwsh
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_KEY)) {
+            Write-Host "TAURI_SIGNING_PRIVATE_KEY is not set; building without updater signature artifacts."
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          } else {
+            Write-Host "TAURI_SIGNING_PRIVATE_KEY detected; enabling updater artifacts and latest.json."
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          }
+
       - name: Build and Package with Tauri Action
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'IOX ${{ github.ref_name }}'
           releaseDraft: false
           prerelease: false
           generateReleaseNotes: true
+          args: ${{ steps.signing.outputs.enabled == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
+          uploadUpdaterJson: ${{ steps.signing.outputs.enabled == 'true' }}
+          updaterJsonPreferNsis: true
 
       - name: Package Portable ZIP
         shell: pwsh
