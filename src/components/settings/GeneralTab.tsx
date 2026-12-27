@@ -1,9 +1,8 @@
 import React from "react";
-import { AppWindow, Monitor, Moon, Sun, Sparkles } from "lucide-react";
+import { AppWindow, Sparkles } from "lucide-react";
 import { DEFAULT_OVERLAY_OPACITY, GeneralConfig, LanguageSetting, UiStyle } from "@/types/config";
-import { switchThemeWithTransition } from "@/hooks/useTheme";
 import { useTranslation } from "@/hooks/useTranslation";
-import { cn } from "@/lib/utils";
+import { ThemeModeSegmentedControl } from "./ThemeModeSegmentedControl";
 import {
   Card,
   CardContent,
@@ -244,67 +243,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
                 {t('settings.general.themeDesc')}
               </p>
             </div>
-            <div className="flex items-center gap-1 bg-black/5 dark:bg-white/5 p-1 rounded-xl border border-black/5 dark:border-white/5">
-              <button
-                type="button"
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = rect.left + rect.width / 2;
-                  const y = rect.top + rect.height / 2;
-                  switchThemeWithTransition('system', x, y, () => onUpdateGeneral({ theme: 'system' }));
-                }}
-                className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer select-none",
-                  general.theme === "system"
-                    ? "bg-background text-foreground shadow-xs border border-black/5 dark:border-white/10 font-semibold"
-                    : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"
-                )}
-                title={t('settings.general.themeSystem')}
-              >
-                <Monitor size={13} className={general.theme === 'system' ? 'text-primary dark:text-blue-400' : ''} />
-                <span>{isZh ? '系统' : 'System'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = rect.left + rect.width / 2;
-                  const y = rect.top + rect.height / 2;
-                  switchThemeWithTransition('light', x, y, () => onUpdateGeneral({ theme: 'light' }));
-                }}
-                className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer select-none",
-                  general.theme === "light"
-                    ? "bg-background text-foreground shadow-xs border border-black/5 dark:border-white/10 font-semibold"
-                    : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"
-                )}
-                title={t('settings.general.themeLight')}
-              >
-                <Sun size={13} className={general.theme === 'light' ? 'text-amber-500' : ''} />
-                <span>{isZh ? '浅色' : 'Light'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = rect.left + rect.width / 2;
-                  const y = rect.top + rect.height / 2;
-                  switchThemeWithTransition('dark', x, y, () => onUpdateGeneral({ theme: 'dark' }));
-                }}
-                className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer select-none",
-                  general.theme === "dark"
-                    ? "bg-background text-foreground shadow-xs border border-black/5 dark:border-white/10 font-semibold"
-                    : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"
-                )}
-                title={t('settings.general.themeDark')}
-              >
-                <Moon size={13} className={general.theme === 'dark' ? 'text-purple-500 dark:text-purple-400' : ''} />
-                <span>{isZh ? '深色' : 'Dark'}</span>
-              </button>
-            </div>
+            <ThemeModeSegmentedControl
+              value={general.theme}
+              onChange={(theme) => onUpdateGeneral({ theme })}
+            />
           </div>
 
           <Separator />
