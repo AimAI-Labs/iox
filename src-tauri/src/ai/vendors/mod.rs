@@ -5,6 +5,7 @@ pub mod chatgpt;
 pub mod claude;
 pub mod deepseek;
 pub mod doubao;
+pub mod duckai;
 pub mod generic;
 pub mod kimi;
 pub mod new_chat;
@@ -55,6 +56,7 @@ impl VendorRegistry {
                 Box::new(claude::ClaudeAdapter::new()),
                 Box::new(doubao::DoubaoAdapter::new()),
                 Box::new(chatgpt::ChatGPTAdapter::new()),
+                Box::new(duckai::DuckAIAdapter::new()),
             ],
             generic: Box::new(generic::GenericAdapter::new()),
         }
@@ -120,7 +122,16 @@ mod tests {
         let chatgpt = registry.get_adapter("act_web_chatgpt", "https://chatgpt.com/");
         assert_eq!(chatgpt.id(), "chatgpt");
 
-        // 7. Generic Fallback
+        // 7. Duck.ai
+        let duckai = registry.get_adapter("act_web_duckai", "https://duck.ai/");
+        assert_eq!(duckai.id(), "duckai");
+        let ddg_chat =
+            registry.get_adapter("custom", "https://duckduckgo.com/?q=hi&ia=chat&duckai=1");
+        assert_eq!(ddg_chat.id(), "duckai");
+        let ddg_search = registry.get_adapter("custom", "https://duckduckgo.com/?q=rust");
+        assert_eq!(ddg_search.id(), "generic");
+
+        // 8. Generic Fallback
         let unknown = registry.get_adapter("act_web_custom", "https://example.com/ai");
         assert_eq!(unknown.id(), "generic");
     }

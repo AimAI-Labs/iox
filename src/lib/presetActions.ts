@@ -148,6 +148,22 @@ export const PRESET_ACTIONS: PresetActionTemplate[] = [
   {
     category: 'web',
     categoryLabel: 'Web Sites',
+    description: 'Privacy-first AI chat by DuckDuckGo, no account required',
+    descriptionZh: 'DuckDuckGo 隐私优先 AI 对话，免登录直接使用多模型',
+    template: {
+      defaultIdPrefix: 'act_web_duckai',
+      name: 'Duck.ai',
+      icon: 'DuckAI',
+      actionType: 'web',
+      urlTemplate: 'https://duck.ai/',
+      copyToClipboard: false,
+      autoSubmit: true,
+      enabled: true,
+    },
+  },
+  {
+    category: 'web',
+    categoryLabel: 'Web Sites',
     description: 'Worldwide AI search engine with fast authoritative citations',
     descriptionZh: '全球知名的 AI 搜索引擎，快速提供权威引用',
     template: {

@@ -242,6 +242,7 @@ function customComponent(name) {
 /** 与 `DynamicIcon` 一致：自定义组件优先，其次 Color，最后 Mono。 */
 const customIcons = {
   Xiaomi: () => fromSvgFragment(read('src/assets/xiaomi.svg')),
+  DuckAI: () => fromSvgFragment(customComponent('DuckAIColor')),
   Kimi: () => fromSvgFragment(customComponent('KimiColor')),
   Metaso: () => fromSvgFragment(customComponent('MetasoColor')),
   Felo: () => fromSvgFragment(customComponent('FeloColor')),

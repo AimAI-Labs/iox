@@ -114,6 +114,9 @@ function clickNewChat(options) {
       'chatglm.cn': ['.new-session-btn', '[class*="new-session"]'],
       'yiyan.baidu.com': ['[class*="newChat"]', '[class*="new-session"]'],
       'metaso.cn': ['button[aria-label*="新对话"]', 'button[aria-label*="新建对话"]'],
+      'duck.ai': ['button[aria-label*="New Chat" i]', 'button[aria-label*="New chat" i]', 'button[aria-label*="新对话"]', 'button[data-testid*="new-chat" i]'],
+      'www.duck.ai': ['button[aria-label*="New Chat" i]', 'button[aria-label*="New chat" i]', 'button[aria-label*="新对话"]', 'button[data-testid*="new-chat" i]'],
+      'duckduckgo.com': ['button[aria-label*="New Chat" i]', 'button[aria-label*="New chat" i]', 'button[aria-label*="新对话"]', 'button[data-testid*="new-chat" i]'],
     };
     for (const selector of siteSelectors[location.hostname] || []) {
       for (const node of document.querySelectorAll(selector)) {

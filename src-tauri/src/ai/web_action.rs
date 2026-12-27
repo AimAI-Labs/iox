@@ -533,6 +533,17 @@ pub fn is_allowed_internal_navigation(initial_origin: &str, nav_url: &tauri::Url
         return true;
     }
 
+    // Duck.ai / DuckDuckGo 生态（duck.ai 与 duckduckgo.com/aichat 存在官方重定向）
+    let is_duck_host = |host: &str| {
+        host == "duck.ai"
+            || host.ends_with(".duck.ai")
+            || host == "duckduckgo.com"
+            || host.ends_with(".duckduckgo.com")
+    };
+    if is_duck_host(&initial_host) && is_duck_host(&nav_host) {
+        return true;
+    }
+
     // 5. 身份认证与统一登录授权放行 (SSO, OAuth, CAS, Clerk, Auth0)
     if nav_host.starts_with("passport.")
         || nav_host.starts_with("auth.")
@@ -1607,6 +1618,20 @@ mod tests {
 
         let nav_github: tauri::Url = "https://github.com/rust-lang/rust".parse().unwrap();
         assert!(!is_allowed_internal_navigation(initial, &nav_github));
+
+        // Duck.ai / DuckDuckGo 官方重定向互放行，严防仿冒域名绕过
+        let duck_ai = "https://duck.ai";
+        let ddg_chat: tauri::Url = "https://duckduckgo.com/?q=hi&ia=chat".parse().unwrap();
+        assert!(is_allowed_internal_navigation(duck_ai, &ddg_chat));
+
+        let ddg_origin = "https://duckduckgo.com";
+        let duck_ai_url: tauri::Url = "https://duck.ai/chat".parse().unwrap();
+        assert!(is_allowed_internal_navigation(ddg_origin, &duck_ai_url));
+
+        let evil_duck: tauri::Url = "https://evilduck.ai/".parse().unwrap();
+        assert!(!is_allowed_internal_navigation(duck_ai, &evil_duck));
+        let example: tauri::Url = "https://example.com/".parse().unwrap();
+        assert!(!is_allowed_internal_navigation(duck_ai, &example));
     }
 
     #[test]

@@ -81,6 +81,9 @@ test('图标表覆盖前端图标 key，且只包含静态 SVG 图形', () => {
     assert.ok(icons[key], `关键词 ${keyword} 指向不存在的图标 ${key}`);
   }
   assert.equal(aliases.chatgpt, 'OpenAI');
+  assert.equal(aliases.duckai, 'DuckAI');
+  assert.equal(aliases['duck.ai'], 'DuckAI');
+  assert.equal(aliases.duckduckgo, 'DuckAI');
   assert.equal(aliases['千问'], 'Qwen');
   assert.equal(aliases['秘塔'], 'Metaso');
 });
@@ -88,7 +91,7 @@ test('图标表覆盖前端图标 key，且只包含静态 SVG 图形', () => {
 test('默认 Web 动作与自定义动作的图标都能解析', () => {
   const { icons } = iconTables();
   for (const key of [
-    'DeepSeek', 'Kimi', 'Perplexity', 'Metaso', 'OpenAI', 'Qwen', 'Phind',
+    'DeepSeek', 'Kimi', 'Perplexity', 'Metaso', 'OpenAI', 'DuckAI', 'Qwen', 'Phind',
     'Felo', 'Ai360', 'Xiaomi', 'Languages', 'FileText', 'Copy', 'Globe',
     'Bot', 'Sparkles',
   ]) {

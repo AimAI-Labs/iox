@@ -72,6 +72,12 @@ pub static SITE_PRESETS: &[SitePreset] = &[
         url_template: "https://www.baichuan-ai.com/chat",
         category: "ai",
     },
+    SitePreset {
+        id: "duckai",
+        name: "Duck.ai",
+        url_template: "https://duck.ai/",
+        category: "ai",
+    },
     // ---------- 搜索 ----------
     SitePreset {
         id: "baidu",
