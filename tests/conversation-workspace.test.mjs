@@ -13,21 +13,25 @@ function answer(w, text = 'answer') {
   const g = w.getSnapshot().active.generation.id;
   w.append(g, text); w.finish(g);
 }
-test('immutable A/B tabs retain complete identities and stop streams when switching', () => {
+test('immutable A/B tabs retain complete identities and keep background streams alive when switching', () => {
   const h = setup(), { w } = h;
   const p = w.startInitial(action, 'm1', 'selection', 'deep');
   const first = w.getSnapshot(), a = first.active.id;
   assert.equal(first, w.getSnapshot());
+  assert.equal(p.tabId, a);
   w.append(p.generationId, 'partial');
   h.time(2550); w.newTab();
   const b = w.getSnapshot().active.id;
-  assert.equal(w.getSnapshot().tabs[0].turns[0].duration, 1.6);
-  assert.equal(w.getSnapshot().tabs[0].turns[0].status, 'canceled');
+  assert.ok(w.getSnapshot().tabs[0].generation);
   w.chooseProvider('pb', 'm2'); w.chooseThinkingMode('max');
   w.followUp('B question', 5); answer(w, 'B answer');
   const savedB = w.getSnapshot().active;
-  w.select(a); w.append(p.generationId, 'late'); w.finish(p.generationId, { error: 'late' });
-  assert.equal(w.getSnapshot().active.turns[0].answer, 'partial');
+  w.select(a);
+  w.append(p.generationId, ' continued');
+  w.finish(p.generationId);
+  assert.equal(w.getSnapshot().active.turns[0].answer, 'partial continued');
+  assert.equal(w.getSnapshot().active.turns[0].duration, 1.6);
+  assert.equal(w.getSnapshot().active.turns[0].status, 'complete');
   assert.equal(w.getSnapshot().active.selectedText, 'selection');
   assert.equal(w.getSnapshot().active.action.providerId, 'pa');
   w.select(b); assert.deepEqual(w.getSnapshot().active, savedB);
@@ -57,7 +61,11 @@ test('bubble actions append a new active tab without disturbing existing tabs or
   assert.equal(w.getSnapshot().tabs[1].turns[0].answer, 'second answer');
 
   w.select(pinnedId);
-  assert.equal(w.getSnapshot().tabs[1].generation, null, '切换标签会停掉新标签的生成');
+  assert.ok(w.getSnapshot().tabs[1].generation, '切换标签不会停掉新标签的生成');
+  assert.equal(w.getSnapshot().tabs[0].turns[0].answer, 'first answer');
+  w.close(w.getSnapshot().tabs[1].id);
+  w.append(appended.generationId, 'late');
+  assert.equal(w.getSnapshot().tabs.length, 1);
   assert.equal(w.getSnapshot().tabs[0].turns[0].answer, 'first answer');
 });
 

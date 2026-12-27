@@ -58,11 +58,17 @@ export function useActionStream({ config, workspace, selectionText, editSelectio
     void clientRef.current?.detach(true, live);
   }, [workspace]);
 
+  // Stop only the active tab (e.g. when restoring a saved session into it), leaving background tabs running.
+  const handleStopActiveStream = useCallback(() => {
+    workspace.stop();
+    detachFinished();
+  }, [workspace, detachFinished]);
+
   const send = useCallback(async (plan: GenerationPlan | null, prepare?: () => Promise<void>) => {
     if (!plan) return;
     detachFinished();
     const provider = config?.providers.find((p) => p.id === plan.providerId);
-    await getStreamClient().start({ actionId: plan.actionId, text: plan.text,
+    await getStreamClient().start({ actionId: plan.actionId, slotId: plan.tabId, text: plan.text,
       modelOverride: plan.modelOverride, providerOverride: plan.providerId, promptOverride: plan.promptOverride,
       ...getThinkingRequestOptions(plan.thinkingMode, provider),
     }, prepare, plan.generationId);
@@ -223,5 +229,5 @@ export function useActionStream({ config, workspace, selectionText, editSelectio
     handleBubbleAction, handleSendFollowUp, handleEditMessage, handleRegenerateCurrentTurn,
     handleProviderChange, handleModelChange, handleThinkingModeChange, handleNewChat,
     handleSelectTab, handleCloseTab, handleCloseOtherTabs, handleCloseLeftTabs, handleCloseRightTabs,
-    handleExportMarkdown, handleCancel, handleDetachStream };
+    handleExportMarkdown, handleCancel, handleDetachStream, handleStopActiveStream };
 }

@@ -31,17 +31,18 @@ test('pinned popup: distinct actions stream independently and cancel targets onl
   assert.equal(h.workspace.getSaveCandidates().includes(a.id), true);
 });
 
-test('pinned popup: replacing the same action seals the previous tab and keeps its partial answer', async t => {
+test('pinned popup: invoking the same action in a new tab keeps both tabs streaming independently', async t => {
   const { h, first } = await pinned(t);
   await h.hook.handleBubbleAction('a', 'next', 'click');
   const second = h.calls.filter(c => c.command === 'trigger_api_action').at(-1).args;
-  h.emit('token', { ...first, token: 'late' });
+  assert.notEqual(second.slotId, first.slotId);
+  h.emit('token', { ...first, token: ' still-first' });
   h.emit('done', first);
   h.emit('token', { ...second, token: 'second' });
   h.emit('done', second);
   const [a, b] = h.workspace.getSnapshot().tabs;
-  assert.equal(a.turns[0].answer, 'partial');
-  assert.equal(a.turns[0].status, 'canceled');
+  assert.equal(a.turns[0].answer, 'partial still-first');
+  assert.equal(a.turns[0].status, 'complete');
   assert.equal(a.generation, null);
   assert.equal(b.turns[0].answer, 'second');
   assert.equal(b.turns[0].status, 'complete');
@@ -188,7 +189,7 @@ test('the provider switcher only offers enabled entries', async (t) => {
   assert.equal(h.workspace.getSnapshot().active.action.providerId, 'provider');
 });
 
-test('switching and closing tabs cancels their execution and cannot deliver into another tab', async (t) => {
+test('switching tabs keeps background streams running and closing a tab cancels only its execution', async (t) => {
   const h = mountActionStream(); t.after(h.unmount);
   await h.hook.handleTriggerAction(h.action);
   const firstId = h.workspace.getSnapshot().activeId;
@@ -196,13 +197,14 @@ test('switching and closing tabs cancels their execution and cannot deliver into
   h.emit('token', { ...request, token: 'partial A' });
   h.hook.handleNewChat();
   const secondId = h.workspace.getSnapshot().activeId;
-  h.emit('token', { ...request, token: 'late A' });
-  h.emit('done', { ...request, canceled: false });
+  h.emit('token', { ...request, token: ' more A' });
   assert.equal(h.workspace.getSnapshot().activeId, secondId);
   assert.equal(h.workspace.getSnapshot().active.turns.length, 0);
   h.hook.handleSelectTab(firstId);
-  assert.equal(h.workspace.getSnapshot().active.turns[0].answer, 'partial A');
-  assert.equal(h.workspace.getSnapshot().active.turns[0].status, 'canceled');
+  assert.equal(h.workspace.getSnapshot().active.turns[0].answer, 'partial A more A');
+  assert.ok(h.workspace.getSnapshot().active.generation);
+  h.emit('done', { ...request, canceled: false });
+  assert.equal(h.workspace.getSnapshot().active.turns[0].status, 'complete');
   await h.hook.handleRegenerateCurrentTurn();
   const latest = h.calls.filter((call) => call.command === 'trigger_api_action').at(-1).args;
   h.hook.handleCloseTab(firstId);

@@ -40,6 +40,7 @@ pub(crate) enum Outcome {
 }
 
 struct ActiveRequest {
+    action_id: String,
     request_id: String,
     identity: Arc<()>,
     cancellation: CancellationToken,
@@ -48,32 +49,29 @@ struct ActiveRequest {
 }
 
 impl ActiveRequest {
-    fn emit(&self, action_id: &str, data: EventData) {
+    fn emit(&self, data: EventData) {
         (self.sink)(StreamEvent {
-            action_id: action_id.into(),
+            action_id: self.action_id.clone(),
             request_id: self.request_id.clone(),
             data,
         });
     }
 
-    fn token(&self, action_id: &str, token: &str) {
-        self.emit(
-            action_id,
-            EventData::Token {
-                token: token.into(),
-            },
-        );
+    fn token(&self, token: &str) {
+        self.emit(EventData::Token {
+            token: token.into(),
+        });
     }
 
-    fn close_thinking(&mut self, action_id: &str) {
+    fn close_thinking(&mut self) {
         if self.thinking {
             self.thinking = false;
-            self.token(action_id, "</think>");
+            self.token("</think>");
         }
     }
 
-    fn finish(mut self, action_id: &str, outcome: Outcome) {
-        self.close_thinking(action_id);
+    fn finish(mut self, outcome: Outcome) {
+        self.close_thinking();
         let data = match outcome {
             Outcome::Completed => EventData::Done { canceled: false },
             Outcome::Canceled => {
@@ -82,7 +80,7 @@ impl ActiveRequest {
             }
             Outcome::Failed(error) => EventData::Error { error },
         };
-        self.emit(action_id, data);
+        self.emit(data);
     }
 }
 
@@ -98,8 +96,19 @@ impl AiManager {
         Self::default()
     }
 
+    #[cfg(test)]
     pub(crate) fn begin(
         &self,
+        action_id: String,
+        request_id: String,
+        sink: EventSink,
+    ) -> Result<RequestHandle, String> {
+        self.begin_in_slot(action_id.clone(), action_id, request_id, sink)
+    }
+
+    pub(crate) fn begin_in_slot(
+        &self,
+        slot_key: String,
         action_id: String,
         request_id: String,
         sink: EventSink,
@@ -108,14 +117,15 @@ impl AiManager {
             .active
             .lock()
             .map_err(|_| "AI request manager unavailable".to_string())?;
-        if let Some(old) = active.remove(&action_id) {
-            old.finish(&action_id, Outcome::Canceled);
+        if let Some(old) = active.remove(&slot_key) {
+            old.finish(Outcome::Canceled);
         }
         let identity = Arc::new(());
         let cancellation = CancellationToken::new();
         active.insert(
-            action_id.clone(),
+            slot_key.clone(),
             ActiveRequest {
+                action_id,
                 request_id,
                 identity: identity.clone(),
                 cancellation: cancellation.clone(),
@@ -125,27 +135,28 @@ impl AiManager {
         );
         Ok(RequestHandle {
             manager: self.clone(),
-            action_id,
+            slot_key,
             identity,
             cancellation,
         })
     }
 
     pub fn cancel(&self, action_id: &str, request_id: &str) -> Result<bool, String> {
+        self.cancel_in_slot(action_id, request_id)
+    }
+
+    pub fn cancel_in_slot(&self, slot_key: &str, request_id: &str) -> Result<bool, String> {
         let mut active = self
             .active
             .lock()
             .map_err(|_| "AI request manager unavailable".to_string())?;
         if !active
-            .get(action_id)
+            .get(slot_key)
             .is_some_and(|request| request.request_id == request_id)
         {
             return Ok(false);
         }
-        active
-            .remove(action_id)
-            .unwrap()
-            .finish(action_id, Outcome::Canceled);
+        active.remove(slot_key).unwrap().finish(Outcome::Canceled);
         Ok(true)
     }
 }
@@ -153,7 +164,7 @@ impl AiManager {
 #[derive(Clone)]
 pub(crate) struct RequestHandle {
     manager: AiManager,
-    action_id: String,
+    slot_key: String,
     // Internal identity also prevents a reused external requestId from reviving old handles.
     identity: Arc<()>,
     cancellation: CancellationToken,
@@ -170,7 +181,7 @@ impl RequestHandle {
             return false;
         };
         let Some(request) = active
-            .get_mut(&self.action_id)
+            .get_mut(&self.slot_key)
             .filter(|r| Arc::ptr_eq(&r.identity, &self.identity))
         else {
             return false;
@@ -186,9 +197,9 @@ impl RequestHandle {
             }
             if !request.thinking {
                 request.thinking = true;
-                request.token(&self.action_id, "<think>");
+                request.token("<think>");
             }
-            request.token(&self.action_id, delta);
+            request.token(delta);
         })
     }
 
@@ -197,8 +208,8 @@ impl RequestHandle {
             if delta.is_empty() {
                 return;
             }
-            request.close_thinking(&self.action_id);
-            request.token(&self.action_id, delta);
+            request.close_thinking();
+            request.token(delta);
         })
     }
 
@@ -208,15 +219,12 @@ impl RequestHandle {
             return false;
         };
         if !active
-            .get(&self.action_id)
+            .get(&self.slot_key)
             .is_some_and(|r| Arc::ptr_eq(&r.identity, &self.identity))
         {
             return false;
         }
-        active
-            .remove(&self.action_id)
-            .unwrap()
-            .finish(&self.action_id, outcome);
+        active.remove(&self.slot_key).unwrap().finish(outcome);
         true
     }
 }
@@ -386,5 +394,44 @@ pub(crate) mod tests {
             }
         );
         assert_eq!(events[1].data, EventData::Done { canceled: true });
+    }
+
+    #[test]
+    fn same_action_runs_concurrently_in_distinct_slots_and_replaces_within_same_slot() {
+        let (manager, events, sink) = recording();
+        let tab1 = manager
+            .begin_in_slot(
+                "tab-1".into(),
+                "translate".into(),
+                "r1".into(),
+                sink.clone(),
+            )
+            .unwrap();
+        let tab2 = manager
+            .begin_in_slot(
+                "tab-2".into(),
+                "translate".into(),
+                "r2".into(),
+                sink.clone(),
+            )
+            .unwrap();
+        assert!(!tab1.cancellation().is_cancelled());
+        assert!(tab1.content("one"));
+        assert!(tab2.content("two"));
+        assert!(manager.cancel_in_slot("tab-1", "r1").unwrap());
+        assert!(tab1.cancellation().is_cancelled());
+        assert!(!tab2.cancellation().is_cancelled());
+        assert!(tab2.content(" still"));
+        let tab2_next = manager
+            .begin_in_slot("tab-2".into(), "translate".into(), "r3".into(), sink)
+            .unwrap();
+        assert!(tab2.cancellation().is_cancelled());
+        assert!(tab2_next.content("replaced"));
+        assert!(tab2_next.finish(Outcome::Completed));
+        let events = events.lock().unwrap();
+        assert!(events.iter().all(|e| e.action_id == "translate"));
+        assert_eq!(events.iter().filter(|e| e.request_id == "r1").count(), 2);
+        assert_eq!(events.iter().filter(|e| e.request_id == "r2").count(), 3);
+        assert_eq!(events.iter().filter(|e| e.request_id == "r3").count(), 2);
     }
 }

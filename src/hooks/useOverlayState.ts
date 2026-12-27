@@ -53,7 +53,7 @@ export function useOverlayState(config: AppConfig | null) {
     return () => { unlisten.then((fn) => fn()); };
   }, []);
   const chatSessions = useChatSessions({ workspace, actions: config?.actions ?? [],
-    onNavigation: stream.handleDetachStream, onNewSession: stream.handleNewChat });
+    onNavigation: stream.handleStopActiveStream, onNewSession: stream.handleNewChat });
 
   return {
     ...state, ...stream, conversation, chatSessions,

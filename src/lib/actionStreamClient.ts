@@ -2,6 +2,7 @@ import type { ReasoningEffort } from '@/lib/reasoning';
 
 export interface ActionStreamRequest {
   actionId: string;
+  slotId?: string;
   text: string;
   modelOverride?: string;
   providerOverride?: string;
@@ -29,6 +30,8 @@ interface StreamClientOptions {
 
 interface Execution {
   owner?: string;
+  slotKey: string;
+  slotId?: string;
   actionId: string;
   requestId: string;
   submitted: boolean;
@@ -40,27 +43,33 @@ interface Execution {
   cancellation?: Promise<void>;
 }
 
-/** One live request per action, matching AiManager. All tabs share the listeners. */
+/** One live request per slot (tab id when supplied, otherwise action id). All tabs share the listeners. */
 export function createActionStreamClient(options: StreamClientOptions) {
   const executions = new Map<string, Execution>();
+  const byRequest = new Map<string, Execution>();
   let disposed = false;
   let connection: Promise<void> | undefined;
   const unlisteners = new Set<() => void>();
   const starts = new Map<string, Promise<void>>();
 
+  const drop = (execution: Execution) => {
+    if (executions.get(execution.slotKey) === execution) executions.delete(execution.slotKey);
+    if (byRequest.get(execution.requestId) === execution) byRequest.delete(execution.requestId);
+  };
+
   const owns = (execution: Execution) =>
-    !disposed && executions.get(execution.actionId) === execution && !execution.terminal;
+    !disposed && executions.get(execution.slotKey) === execution && !execution.terminal;
 
   function finish(execution: Execution, error?: string, canceled = false) {
     if (!owns(execution)) return;
     execution.terminal = true;
-    executions.delete(execution.actionId);
+    drop(execution);
     if (error !== undefined) options.onError(error, execution.owner);
     else options.onDone(canceled, execution.owner);
   }
 
   function receive(kind: 'token' | 'done' | 'error', payload: StreamPayload) {
-    const execution = executions.get(payload?.actionId);
+    const execution = byRequest.get(payload?.requestId);
     if (!execution || !owns(execution) || !execution.submitted ||
         payload?.actionId !== execution.actionId || payload.requestId !== execution.requestId) return;
     if (kind === 'token' && typeof payload.token === 'string') options.onToken(payload.token, execution.owner);
@@ -104,6 +113,7 @@ export function createActionStreamClient(options: StreamClientOptions) {
         await options.invoke('cancel_action', {
           actionId: execution.actionId,
           requestId: execution.requestId,
+          ...(execution.slotId ? { slotId: execution.slotId } : {}),
         });
       } catch (error) {
         // A detached execution cannot report into a newer view.
@@ -115,10 +125,13 @@ export function createActionStreamClient(options: StreamClientOptions) {
 
   async function start(args: ActionStreamRequest, prepare?: () => Promise<void>, owner?: string): Promise<void> {
     if (disposed) return;
-    const previous = executions.get(args.actionId);
+    const slotKey = args.slotId ?? args.actionId;
+    const previous = executions.get(slotKey);
     let settle!: () => void;
     const execution: Execution = {
       owner,
+      slotKey,
+      slotId: args.slotId,
       actionId: args.actionId,
       requestId: options.createRequestId(),
       submitted: false,
@@ -128,9 +141,11 @@ export function createActionStreamClient(options: StreamClientOptions) {
       settled: new Promise<void>((resolve) => { settle = resolve; }),
       settle: () => settle(),
     };
-    executions.set(args.actionId, execution);
+    executions.set(slotKey, execution);
+    byRequest.set(execution.requestId, execution);
     if (previous) {
-      // Revoke ownership before cancellation. A late terminal event cannot finish the new tab.
+      if (byRequest.get(previous.requestId) === previous) byRequest.delete(previous.requestId);
+      // Revoke ownership before cancellation. A late terminal event cannot finish the new run.
       void cancelExecution(previous);
       if (previous.owner) options.onDone(true, previous.owner);
     }
@@ -142,7 +157,7 @@ export function createActionStreamClient(options: StreamClientOptions) {
       await prepare?.();
       if (!owns(execution) || execution.canceled) return;
 
-      const preceding = starts.get(args.actionId) ?? Promise.resolve();
+      const preceding = starts.get(slotKey) ?? Promise.resolve();
       const starting = preceding.then(async () => {
         if (!owns(execution) || execution.canceled) return;
         execution.submitted = true;
@@ -153,13 +168,13 @@ export function createActionStreamClient(options: StreamClientOptions) {
           execution.settle();
         }
       });
-      // Failed acceptance must not poison the next start for this action.
+      // Failed acceptance must not poison the next start for this slot.
       const tail = starting.catch(() => undefined);
-      starts.set(args.actionId, tail);
+      starts.set(slotKey, tail);
       try {
         await starting;
       } finally {
-        if (starts.get(args.actionId) === tail) starts.delete(args.actionId);
+        if (starts.get(slotKey) === tail) starts.delete(slotKey);
       }
     } catch (error) {
       finish(execution, String(error));
@@ -172,7 +187,7 @@ export function createActionStreamClient(options: StreamClientOptions) {
     const pending = [];
     for (const execution of Array.from(executions.values())) {
       if (execution.owner && keep?.has(execution.owner)) continue;
-      executions.delete(execution.actionId);
+      drop(execution);
       if (cancel) pending.push(cancelExecution(execution));
     }
     await Promise.all(pending);
@@ -181,6 +196,7 @@ export function createActionStreamClient(options: StreamClientOptions) {
   function dispose() {
     void detach();
     disposed = true;
+    byRequest.clear();
     clearListeners();
   }
 

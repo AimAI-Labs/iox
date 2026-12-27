@@ -23,6 +23,7 @@ export interface PersistedConversation {
 
 export interface GenerationPlan {
   generationId: string;
+  tabId: string;
   actionId: string;
   text: string;
   modelOverride: string;

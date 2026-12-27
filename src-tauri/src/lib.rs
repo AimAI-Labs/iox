@@ -213,6 +213,7 @@ fn trigger_api_action(
     state: State<AppState>,
     action_id: String,
     request_id: String,
+    slot_id: Option<String>,
     text: String,
     provider_override: Option<String>,
     model_override: Option<String>,
@@ -232,8 +233,10 @@ fn trigger_api_action(
     };
 
     let user_prompt = ai::render_prompt_template(&prompt_template, &text);
+    let slot_key = slot_id.unwrap_or_else(|| action_id.clone());
     // Register before spawning so an accepted request can always be canceled immediately.
-    let request = state.ai_manager.begin(
+    let request = state.ai_manager.begin_in_slot(
+        slot_key,
         action_id,
         request_id,
         Arc::new(move |event| {
@@ -264,8 +267,10 @@ fn cancel_action(
     state: State<AppState>,
     action_id: String,
     request_id: String,
+    slot_id: Option<String>,
 ) -> Result<bool, String> {
-    state.ai_manager.cancel(&action_id, &request_id)
+    let slot_key = slot_id.unwrap_or(action_id);
+    state.ai_manager.cancel_in_slot(&slot_key, &request_id)
 }
 
 /// 前端唯一的形态与几何入口：形态政策与原生尺寸在一次调用中提交，避免两者交错

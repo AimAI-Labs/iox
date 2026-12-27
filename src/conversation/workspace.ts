@@ -46,19 +46,18 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
       title: preceding.length === 0 ? prompt.replace(/\s+/g, ' ').trim().slice(0, 40) : c.title,
       initialInput: '', turns: [...preceding, turn], generation, error: null, revision: c.revision + 1 };
     replace(next, navigated);
-    return { generationId: generation.id, actionId: c.action.id,
+    return { generationId: generation.id, tabId: c.id, actionId: c.action.id,
       text: generationText(next, turn, preceding, maxTurns), modelOverride: c.selectedModel,
       promptOverride: kind === 'selection' ? c.action.promptTemplate : '{text}',
       providerId: c.action.providerId, thinkingMode: c.thinkingMode };
   }
   function select(id: string) {
     if (id === snapshot.activeId || !snapshot.tabs.some((c) => c.id === id)) return;
-    stop(); publish(snapshot.tabs, id);
+    publish(snapshot.tabs, id);
   }
   function remove(ids: Set<string>) {
     if (!snapshot.tabs.some((c) => ids.has(c.id))) return;
     const active = snapshot.active;
-    if (active && ids.has(active.id)) stop();
     const oldIndex = snapshot.tabs.findIndex((c) => c.id === snapshot.activeId);
     const tabs = snapshot.tabs.filter((c) => !ids.has(c.id));
     if (!tabs.length && active) tabs.push(empty(active.action, active.selectedModel, '', active.thinkingMode));
@@ -143,7 +142,7 @@ export function createConversationWorkspace({ createId = () => crypto.randomUUID
     },
     newTab() {
       const c = snapshot.active; if (!c) return;
-      stop(); const next = empty(c.action, c.selectedModel, '', c.thinkingMode);
+      const next = empty(c.action, c.selectedModel, '', c.thinkingMode);
       publish([...snapshot.tabs, next], next.id);
     },
     select,

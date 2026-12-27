@@ -235,3 +235,36 @@ test('local execution ownership accompanies events and never enters IPC paramete
   assert.ok(!('generationId' in calls[0].args));
   client.dispose();
 });
+
+test('the same action runs concurrently in distinct tab slots and cancels independently', async () => {
+  const handlers = new Map(), calls = [], events = [];
+  let seq = 0;
+  const client = createActionStreamClient({
+    createRequestId: () => `req-${++seq}`,
+    listen: async (name, callback) => { handlers.set(name, callback); return () => {}; },
+    invoke: async (command, args) => calls.push({ command, args }),
+    onToken: (token, owner) => events.push(['token', token, owner]),
+    onDone: (canceled, owner) => events.push(['done', canceled, owner]),
+    onError: (error, owner) => events.push(['error', error, owner]),
+  });
+  await client.start({ actionId: 'translate', slotId: 'tab-1', text: 'one' }, undefined, 'gen-1');
+  await client.start({ actionId: 'translate', slotId: 'tab-2', text: 'two' }, undefined, 'gen-2');
+  handlers.get('action-stream-token')({ payload: { actionId: 'translate', requestId: 'req-1', token: 'A' } });
+  handlers.get('action-stream-token')({ payload: { actionId: 'translate', requestId: 'req-2', token: 'B' } });
+  await client.cancel('gen-1');
+  assert.deepEqual(calls.at(-1), {
+    command: 'cancel_action',
+    args: { actionId: 'translate', requestId: 'req-1', slotId: 'tab-1' },
+  });
+  handlers.get('action-stream-done')({ payload: { actionId: 'translate', requestId: 'req-1', canceled: true } });
+  handlers.get('action-stream-token')({ payload: { actionId: 'translate', requestId: 'req-2', token: 'C' } });
+  handlers.get('action-stream-done')({ payload: { actionId: 'translate', requestId: 'req-2', canceled: false } });
+  assert.deepEqual(events, [
+    ['token', 'A', 'gen-1'],
+    ['token', 'B', 'gen-2'],
+    ['done', true, 'gen-1'],
+    ['token', 'C', 'gen-2'],
+    ['done', false, 'gen-2'],
+  ]);
+  client.dispose();
+});
