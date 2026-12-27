@@ -7,6 +7,8 @@ import {
   DEFAULT_API_CARD_SIZE,
   DEFAULT_AUTO_COLLAPSE_THINKING,
   DEFAULT_CONTEXT_TURNS,
+  DEFAULT_UNLIMITED_CONTEXT_TURNS,
+  MAX_CONTEXT_TURNS,
   DEFAULT_FONT_SIZE,
   DEFAULT_SEND_KEY_SHORTCUT,
   DEFAULT_SHOW_DURATION,
@@ -48,12 +50,39 @@ export const ApiCardTab: React.FC<ApiCardTabProps> = ({
 
   const [widthInput, setWidthInput] = useState(String(Math.round(currentW)));
   const [heightInput, setHeightInput] = useState(String(Math.round(currentH)));
+  const contextTurns = apiCard.contextTurns ?? DEFAULT_CONTEXT_TURNS;
+  const unlimitedContextTurns = apiCard.unlimitedContextTurns ?? DEFAULT_UNLIMITED_CONTEXT_TURNS;
+  const [contextTurnsInput, setContextTurnsInput] = useState(String(contextTurns));
 
   // 外部配置更新时同步
   useEffect(() => {
     setWidthInput(String(Math.round(currentW)));
     setHeightInput(String(Math.round(currentH)));
   }, [currentW, currentH]);
+
+  useEffect(() => {
+    setContextTurnsInput(String(contextTurns));
+  }, [contextTurns]);
+
+  const changeContextTurns = (input: string) => {
+    setContextTurnsInput(input);
+    if (input.trim() === "") return;
+    const value = Number(input);
+    if (Number.isInteger(value) && value >= 0 && value <= MAX_CONTEXT_TURNS && value !== contextTurns) {
+      onUpdateApiCard({ contextTurns: value });
+    }
+  };
+
+  const commitContextTurns = () => {
+    const value = contextTurnsInput.trim() === "" ? NaN : Number(contextTurnsInput);
+    const next = Number.isFinite(value)
+      ? Math.min(MAX_CONTEXT_TURNS, Math.max(0, Math.round(value)))
+      : contextTurns;
+    setContextTurnsInput(String(next));
+    if (next !== contextTurns) {
+      onUpdateApiCard({ contextTurns: next });
+    }
+  };
 
   const commitSizeChange = () => {
     let w = parseInt(widthInput, 10);
@@ -401,33 +430,61 @@ export const ApiCardTab: React.FC<ApiCardTabProps> = ({
           </div>
 
           {/* 上下文轮数调节 */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label className="text-xs text-foreground font-medium">
-                  {t('settings.apiCard.contextTurns')}
-                </Label>
-                <p className="text-[11px] text-muted-foreground">
-                  {t('settings.apiCard.contextTurnsDesc')}
-                </p>
-              </div>
-              <span className="text-xs font-mono font-semibold text-primary dark:text-blue-400">
-                {isZh
-                  ? `最近 ${apiCard.contextTurns ?? DEFAULT_CONTEXT_TURNS} 轮`
-                  : `Last ${apiCard.contextTurns ?? DEFAULT_CONTEXT_TURNS} turns`}
-              </span>
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="api-card-context-turns" className="text-xs text-foreground font-medium">
+                {t('settings.apiCard.contextTurns')}
+              </Label>
+              <p id="api-card-context-turns-desc" className="text-[11px] text-muted-foreground">
+                {t('settings.apiCard.contextTurnsDesc')}
+              </p>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-[11px] text-muted-foreground font-mono">{isZh ? "1 轮" : "1 turn"}</span>
-              <Slider
-                min={1}
-                max={10}
-                step={1}
-                value={apiCard.contextTurns ?? DEFAULT_CONTEXT_TURNS}
-                onChange={(val) => onUpdateApiCard({ contextTurns: val })}
-                className="flex-1"
-              />
-              <span className="text-[11px] text-muted-foreground font-mono">{isZh ? "10 轮" : "10 turns"}</span>
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <Input
+                  id="api-card-context-turns"
+                  type="number"
+                  min={0}
+                  max={MAX_CONTEXT_TURNS}
+                  step={1}
+                  disabled={unlimitedContextTurns}
+                  value={contextTurnsInput}
+                  onChange={(e) => changeContextTurns(e.target.value)}
+                  onBlur={commitContextTurns}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      commitContextTurns();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  aria-describedby="api-card-context-turns-desc"
+                  className="h-7 w-20 text-xs font-mono text-right"
+                  placeholder={String(DEFAULT_CONTEXT_TURNS)}
+                />
+                <span
+                  className={
+                    unlimitedContextTurns
+                      ? "text-[11px] text-muted-foreground/50 select-none"
+                      : "text-[11px] text-muted-foreground select-none"
+                  }
+                >
+                  {t('settings.apiCard.contextTurnsUnit')}
+                </span>
+              </div>
+              <div className="h-4 w-px bg-border/60" />
+              <div className="flex items-center gap-2">
+                <Label
+                  htmlFor="api-card-unlimited-context-turns"
+                  className="text-xs text-muted-foreground font-normal cursor-pointer select-none"
+                >
+                  {t('settings.apiCard.unlimitedContextTurns')}
+                </Label>
+                <Switch
+                  id="api-card-unlimited-context-turns"
+                  checked={unlimitedContextTurns}
+                  onCheckedChange={(checked) => onUpdateApiCard({ unlimitedContextTurns: checked })}
+                />
+              </div>
             </div>
           </div>
 
