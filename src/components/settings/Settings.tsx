@@ -17,6 +17,7 @@ import { WebviewTab } from "@/components/settings/WebviewTab";
 import { GeneralTab } from "@/components/settings/GeneralTab";
 import { BlacklistTab } from "@/components/settings/BlacklistTab";
 import { EDIT_PROMPT } from "@/lib/presetActions";
+import { mergeExternalActions } from "@/lib/webApp";
 import { useTranslation } from "@/hooks/useTranslation";
 
 export interface SettingsProps {
@@ -32,6 +33,7 @@ export const Settings: React.FC<SettingsProps> = ({ config, onSave }) => {
   const [formData, setFormData] = useState<AppConfig>(config);
   const [saving, setSaving] = useState(false);
   const formDataRef = useRef<AppConfig>(formData);
+  const prevConfigRef = useRef<AppConfig>(config);
 
   useEffect(() => {
     const preventContextMenu = (event: MouseEvent) => event.preventDefault();
@@ -42,6 +44,16 @@ export const Settings: React.FC<SettingsProps> = ({ config, onSave }) => {
   useEffect(() => {
     formDataRef.current = formData;
   }, [formData]);
+
+  // 同步外部（如 Web Hub 或快速添加入口）新增或重新启用的动作，避免保存旧草稿时覆盖
+  useEffect(() => {
+    const prevActions = prevConfigRef.current.actions;
+    prevConfigRef.current = config;
+    setFormData((prev) => {
+      const mergedActions = mergeExternalActions(prevActions, config.actions, prev.actions);
+      return mergedActions === prev.actions ? prev : { ...prev, actions: mergedActions };
+    });
+  }, [config]);
 
   // 监听来自其他窗口或快捷调起的 Tab 切换指令（并消费首屏加载/重载期间挂起的目标 Tab）
   useEffect(() => {

@@ -125,6 +125,55 @@ async fn trigger_web_action(
     )
 }
 
+#[tauri::command]
+async fn add_custom_web_action(
+    app: AppHandle,
+    webview: tauri::Webview,
+    state: State<'_, AppState>,
+    url: String,
+    name: Option<String>,
+    icon: Option<String>,
+    open_immediately: Option<bool>,
+) -> Result<ai::web_action::AddWebActionResult, String> {
+    let label = webview.label();
+    if label != "main" && !label.ends_with("_bar") {
+        return Err(ui_text(
+            "仅允许从设置页或网页工具栏添加网页动作",
+            "Web actions can only be added from Settings or the web toolbar",
+        )
+        .into());
+    }
+
+    let mut outcome: Option<Result<(config::ActionConfig, bool), String>> = None;
+    let committed = state.config.commit(|config| {
+        match ai::web_action::upsert_custom_web_action(
+            &mut config.actions,
+            &url,
+            name.as_deref(),
+            icon.as_deref(),
+        ) {
+            Ok((action, created, changed)) => {
+                outcome = Some(Ok((action, created)));
+                changed
+            }
+            Err(error) => {
+                outcome = Some(Err(error));
+                false
+            }
+        }
+    })?;
+
+    let (action, created) = outcome.unwrap_or_else(|| {
+        Err(ui_text("添加网页动作失败", "Failed to add web action").to_string())
+    })?;
+
+    if open_immediately.unwrap_or(false) {
+        ai::execute_web_action(&app, &committed, &action, "", Some(false), Some(false))?;
+    }
+
+    Ok(ai::web_action::AddWebActionResult { action, created })
+}
+
 /// Ok means the attachment attempt was scheduled; acceptance is shown by the website.
 #[tauri::command]
 async fn trigger_web_file_action(
@@ -915,6 +964,7 @@ pub fn run() {
             trigger_api_action,
             selection::edit::replace_selection,
             trigger_web_action,
+            add_custom_web_action,
             trigger_web_file_action,
             cancel_action,
             layout_overlay,

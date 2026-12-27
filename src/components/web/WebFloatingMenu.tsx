@@ -1,10 +1,11 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ExternalLink, GripVertical, Maximize2, Menu, MessagesSquare, Minus, Move, Pin, RotateCw, Settings, X } from 'lucide-react';
+import { ExternalLink, GripVertical, Maximize2, Menu, MessagesSquare, Minus, Move, Pin, Plus, RotateCw, Settings, X } from 'lucide-react';
 import { DynamicIcon } from '@/components/Icons';
 import { useTranslation } from '@/hooks/useTranslation';
+import { normalizeCustomWebUrl } from '@/lib/webApp';
 import { DEFAULT_WEB_DRAG_HOLD_DELAY_MS, MAX_WEB_HEADLESS_BAR_WIDTH, MIN_WEB_HEADLESS_BAR_WIDTH, type ActionConfig, type WebHubState, type WebMenuActionId } from '@/types/config';
 import type { WebMenuChange, WebMenuLayout } from '@/lib/webChromeClient';
 import { useWebWheel } from '@/hooks/useWebWheel';
@@ -40,6 +41,9 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
   const [hubState, setHubState] = useState<WebHubState>({ tabs: [], activeTabId: null });
   const [actionFailed, setActionFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [customUrl, setCustomUrl] = useState('');
+  const [addingUrl, setAddingUrl] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const [pinning, setPinning] = useState<WebMenuActionId | null>(null);
   const pinBusy = useRef(false);
   // Native collapses the toolbar in one frame, so the panel plays its own exit first and commits
@@ -347,6 +351,26 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
   const closeTabs = (ids: string[]) => perform(async () => {
     for (const actionId of ids) await invoke('close_web_hub_tab', { actionId });
   }, false);
+  const handleAddWebApp = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (addingUrl) return;
+    const normalized = normalizeCustomWebUrl(customUrl);
+    if (!normalized.ok) {
+      setAddError(t('settings.web.menu.invalidUrl'));
+      return;
+    }
+    setAddingUrl(true);
+    setAddError(null);
+    setActionFailed(false);
+    try {
+      await invoke('add_custom_web_action', { url: normalized.url, openImmediately: true });
+      setCustomUrl('');
+    } catch {
+      setAddError(t('settings.web.menu.failed'));
+    } finally {
+      setAddingUrl(false);
+    }
+  };
   const togglePin = async (id: WebMenuActionId) => {
     if (pinBusy.current) return;
     pinBusy.current = true;
@@ -439,7 +463,7 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
         operations={pinnedActions.flatMap((id) => operations.find((operation) => operation.id === id) ?? [])}
         dismiss={wheel.dismiss} />}
       {layout.expanded && <div id="web-floating-menu-actions" className="web-menu-body">
-        {(failed || actionFailed || errorMessage) && <p className="web-menu-error" role="alert">{errorMessage || t('settings.web.menu.failed')}</p>}
+        {(failed || actionFailed || errorMessage || addError) && <p className="web-menu-error" role="alert">{addError || errorMessage || t('settings.web.menu.failed')}</p>}
         {hub && <section className="web-menu-tabs" aria-label={t('settings.web.menu.tabs')}>
           <p className="web-menu-section-title">{t('settings.web.menu.tabs')} <span>{hubState.tabs.length}</span></p>
           <div className="web-menu-tab-list">
@@ -460,6 +484,23 @@ export function WebFloatingMenu({ windowLabel, title, actions, layout, bar, upda
             <option value="">{t('settings.web.menu.openTab')}</option>
             {available.map((action) => <option value={action.id} key={action.id}>{action.name}</option>)}
           </select>
+          <form className="web-menu-add-url" onSubmit={(event) => { void handleAddWebApp(event); }}>
+            <input
+              type="text"
+              value={customUrl}
+              disabled={addingUrl}
+              placeholder={t('settings.web.menu.addUrlPlaceholder')}
+              aria-label={t('settings.web.menu.addWebApp')}
+              aria-invalid={addError !== null || undefined}
+              onChange={(event) => {
+                setCustomUrl(event.target.value);
+                if (addError) setAddError(null);
+              }}
+            />
+            <button type="submit" disabled={addingUrl || !customUrl.trim()} aria-label={t('settings.web.menu.addAndOpen')}>
+              <Plus size={13} />
+            </button>
+          </form>
           <div className="web-menu-batch">
             <button type="button" disabled={hubState.tabs.length <= 1} onClick={() => void closeTabs(hubState.tabs.filter((tab) => tab.actionId !== hubState.activeTabId).map((tab) => tab.actionId))}>{t('settings.web.menu.closeOthers')}</button>
             <button type="button" disabled={currentIndex <= 0} onClick={() => void closeTabs(hubState.tabs.slice(0, currentIndex).map((tab) => tab.actionId))}>{t('settings.web.menu.closeLeft')}</button>

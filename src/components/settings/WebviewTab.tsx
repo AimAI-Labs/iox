@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { Globe, LayoutGrid, Layers, RefreshCcw, ArrowUpRight, Zap } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { toast } from "sonner";
+import { Globe, LayoutGrid, Layers, RefreshCcw, ArrowUpRight, Zap, Plus } from "lucide-react";
 import { GeneralConfig, ActionConfig, DEFAULT_WEB_WINDOW_SIZE, DEFAULT_WEB_DRAG_HOLD_DELAY_MS, MAX_WEB_DRAG_HOLD_DELAY_MS, WebWindowMode, WEB_NEW_CHAT_KEYS, DEFAULT_WEB_NEW_CHAT_KEY, WebNewChatKey } from "@/types/config";
+import { inferWebAppMeta, normalizeCustomWebUrl } from "@/lib/webApp";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
   Card,
@@ -57,6 +60,10 @@ export const WebviewTab: React.FC<WebviewTabProps> = ({
 
   const [widthInput, setWidthInput] = useState(String(Math.round(currentW)));
   const [heightInput, setHeightInput] = useState(String(Math.round(currentH)));
+  const [quickUrl, setQuickUrl] = useState("");
+  const [quickName, setQuickName] = useState("");
+  const [addingWebApp, setAddingWebApp] = useState(false);
+  const inferredPreview = inferWebAppMeta(quickUrl);
   const dragHoldDelayMs = general.webDragHoldDelayMs ?? DEFAULT_WEB_DRAG_HOLD_DELAY_MS;
   const [holdDelayInput, setHoldDelayInput] = useState(String(dragHoldDelayMs));
 
@@ -112,6 +119,34 @@ export const WebviewTab: React.FC<WebviewTabProps> = ({
     setWidthInput(String(DEFAULT_WEB_WINDOW_SIZE[0]));
     setHeightInput(String(DEFAULT_WEB_WINDOW_SIZE[1]));
     onUpdateGeneral({ webWindowSize: [...DEFAULT_WEB_WINDOW_SIZE] });
+  };
+
+  const handleQuickAddWebApp = async (openImmediately: boolean) => {
+    if (addingWebApp) return;
+    const normalized = normalizeCustomWebUrl(quickUrl);
+    if (!normalized.ok) {
+      toast.error(t('settings.web.menu.invalidUrl'));
+      return;
+    }
+    setAddingWebApp(true);
+    try {
+      const result = await invoke<{ action: ActionConfig; created: boolean }>('add_custom_web_action', {
+        url: normalized.url,
+        name: quickName.trim() || undefined,
+        openImmediately,
+      });
+      toast.success(
+        t(result.created ? 'settings.web.menu.webAppAdded' : 'settings.web.menu.webAppExists', {
+          name: result.action.name,
+        }),
+      );
+      setQuickUrl('');
+      setQuickName('');
+    } catch (err) {
+      toast.error(String(err));
+    } finally {
+      setAddingWebApp(false);
+    }
   };
 
   return (
@@ -387,10 +422,68 @@ export const WebviewTab: React.FC<WebviewTabProps> = ({
             )}
           </div>
 
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleQuickAddWebApp(false);
+            }}
+            className="flex flex-wrap items-center gap-2 p-2.5 rounded-lg border border-border/50 bg-muted/15"
+          >
+            <div className="w-7 h-7 rounded-md bg-background/90 border border-border/60 flex items-center justify-center shrink-0">
+              <DynamicIcon name={inferredPreview.icon} size={14} />
+            </div>
+            <Input
+              type="text"
+              value={quickUrl}
+              disabled={addingWebApp}
+              onChange={(e) => setQuickUrl(e.target.value)}
+              placeholder={t('settings.web.menu.addUrlPlaceholder')}
+              aria-label={t('settings.web.menu.addWebApp')}
+              className="h-7 flex-1 min-w-[160px] text-xs font-mono"
+            />
+            <Input
+              type="text"
+              value={quickName}
+              disabled={addingWebApp}
+              onChange={(e) => setQuickName(e.target.value)}
+              placeholder={inferredPreview.name || t('settings.web.menu.addNamePlaceholder')}
+              aria-label={t('settings.web.menu.addNamePlaceholder')}
+              className="h-7 w-[140px] text-xs"
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              size="sm"
+              disabled={addingWebApp || !quickUrl.trim()}
+              className="h-7 text-xs gap-1 px-2.5 cursor-pointer shrink-0"
+            >
+              <Plus size={12} />
+              <span>{t('settings.web.menu.addQuick')}</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={addingWebApp || !quickUrl.trim()}
+              onClick={() => void handleQuickAddWebApp(true)}
+              className="h-7 text-xs gap-1 px-2.5 cursor-pointer shrink-0"
+            >
+              <ArrowUpRight size={12} />
+              <span>{t('settings.web.menu.addAndOpen')}</span>
+            </Button>
+          </form>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
             {webActions.length > 0 ? (
               webActions.map((action) => {
                 const isDomInject = !action.urlTemplate?.includes("{text}");
+                let hostname = "";
+                try {
+                  if (action.urlTemplate) {
+                    hostname = new URL(action.urlTemplate.replace(/\{text\}/g, "q")).hostname;
+                  }
+                } catch {
+                  hostname = "";
+                }
                 return (
                   <div
                     key={action.id}
@@ -405,6 +498,7 @@ export const WebviewTab: React.FC<WebviewTabProps> = ({
                           {action.name}
                         </div>
                         <div className="text-[10px] text-muted-foreground truncate">
+                          {hostname ? `${hostname} · ` : ""}
                           {isDomInject ? (isZh ? "智能 DOM 输入与自动提交" : "DOM Inject & Auto Submit") : (isZh ? "URL 传参模式" : "URL Query Mode")}
                         </div>
                       </div>

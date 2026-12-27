@@ -361,6 +361,368 @@ pub fn normalize_web_action_url(raw_url: &str) -> String {
     }
 }
 
+fn is_bare_host_port(input: &str) -> bool {
+    let (host, after_colon) = if input.starts_with('[') {
+        let Some(end_bracket) = input.find("]:") else {
+            return false;
+        };
+        (&input[..=end_bracket], &input[end_bracket + 2..])
+    } else {
+        let Some(colon_idx) = input.find(':') else {
+            return false;
+        };
+        let host = &input[..colon_idx];
+        if host.is_empty() || host.contains(['/', '?', '#']) {
+            return false;
+        }
+        (host, &input[colon_idx + 1..])
+    };
+    if host.is_empty() {
+        return false;
+    }
+    let digits_len = after_colon
+        .bytes()
+        .take_while(|b| b.is_ascii_digit())
+        .count();
+    if digits_len == 0 || digits_len > 5 {
+        return false;
+    }
+    match after_colon.as_bytes().get(digits_len) {
+        None | Some(b'/') | Some(b'?') | Some(b'#') => true,
+        Some(_) => false,
+    }
+}
+
+fn is_local_host_prefix(input: &str) -> bool {
+    let lower = input.to_lowercase();
+    for prefix in ["localhost", "127.0.0.1", "[::1]"] {
+        if let Some(rest) = lower.strip_prefix(prefix) {
+            if rest.is_empty()
+                || rest.starts_with(':')
+                || rest.starts_with('/')
+                || rest.starts_with('?')
+                || rest.starts_with('#')
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_ip_host(host: &str) -> bool {
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(host);
+    bare.parse::<std::net::IpAddr>().is_ok()
+}
+
+/// 校验并规范化用户输入的自定义 Web App URL（仅允许 http / https）
+pub fn normalize_custom_web_app_url(raw: &str) -> Result<tauri::Url, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(ui_text("请输入网页地址", "Please enter a website URL").into());
+    }
+
+    let candidate = if trimmed.contains("://") {
+        let parsed = tauri::Url::parse(trimmed).map_err(|_| {
+            ui_text(
+                "请输入有效的网址（例如 duck.ai）",
+                "Please enter a valid URL (e.g. duck.ai)",
+            )
+            .to_string()
+        })?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err(ui_text(
+                "仅支持 http 或 https 网址",
+                "Only http and https URLs are supported",
+            )
+            .into());
+        }
+        parsed.to_string()
+    } else {
+        if !is_bare_host_port(trimmed) {
+            if let Ok(parsed) = tauri::Url::parse(trimmed) {
+                if !matches!(parsed.scheme(), "http" | "https") {
+                    return Err(ui_text(
+                        "仅支持 http 或 https 网址",
+                        "Only http and https URLs are supported",
+                    )
+                    .into());
+                }
+            }
+        }
+        let scheme = if is_local_host_prefix(trimmed) {
+            "http"
+        } else {
+            "https"
+        };
+        format!("{scheme}://{trimmed}")
+    };
+
+    let parsed = tauri::Url::parse(&candidate).map_err(|_| {
+        ui_text(
+            "请输入有效的网址（例如 duck.ai）",
+            "Please enter a valid URL (e.g. duck.ai)",
+        )
+        .to_string()
+    })?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err(ui_text(
+            "仅支持 http 或 https 网址",
+            "Only http and https URLs are supported",
+        )
+        .into());
+    }
+    let Some(host) = parsed.host_str().filter(|h| !h.is_empty()) else {
+        return Err(ui_text(
+            "请输入有效的网址（例如 duck.ai）",
+            "Please enter a valid URL (e.g. duck.ai)",
+        )
+        .into());
+    };
+    if host != "localhost" && !is_ip_host(host) && !host.contains('.') {
+        return Err(ui_text(
+            "请输入有效的网址（例如 duck.ai）",
+            "Please enter a valid URL (e.g. duck.ai)",
+        )
+        .into());
+    }
+
+    let normalized = normalize_web_action_url(parsed.as_str());
+    if normalized != parsed.as_str() {
+        tauri::Url::parse(&normalized).map_err(|_| {
+            ui_text(
+                "请输入有效的网址（例如 duck.ai）",
+                "Please enter a valid URL (e.g. duck.ai)",
+            )
+            .to_string()
+        })
+    } else {
+        Ok(parsed)
+    }
+}
+
+fn host_matches(host: &str, target: &str) -> bool {
+    host == target || host.ends_with(&format!(".{target}"))
+}
+
+fn capitalize_word(word: &str) -> String {
+    let mut chars = word.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+/// 根据 URL 域名推断默认显示名与图标名称
+pub fn infer_web_app_metadata(url: &tauri::Url) -> (String, String) {
+    let host = url.host_str().unwrap_or("").to_lowercase();
+    let known: &[(&str, &str, &str)] = &[
+        ("duck.ai", "Duck.ai", "DuckAI"),
+        ("duckduckgo.com", "Duck.ai", "DuckAI"),
+        ("chatgpt.com", "ChatGPT", "OpenAI"),
+        ("openai.com", "ChatGPT", "OpenAI"),
+        ("claude.ai", "Claude", "Claude"),
+        ("deepseek.com", "DeepSeek", "DeepSeek"),
+        ("gemini.google.com", "Gemini", "Gemini"),
+        ("grok.com", "Grok", "Grok"),
+        ("x.ai", "Grok", "Grok"),
+        ("perplexity.ai", "Perplexity", "Perplexity"),
+        ("kimi.com", "Kimi", "Kimi"),
+        ("moonshot.cn", "Kimi", "Kimi"),
+        ("kimi.ai", "Kimi", "Kimi"),
+        ("qianwen.com", "Qwen", "Qwen"),
+        ("tongyi.aliyun.com", "Qwen", "Qwen"),
+        ("tongyi.cn", "Qwen", "Qwen"),
+        ("doubao.com", "Doubao", "Doubao"),
+        ("aistudio.xiaomimimo.com", "MiMo", "Xiaomi"),
+        ("metaso.cn", "Metaso", "Metaso"),
+        ("phind.com", "Phind", "Phind"),
+        ("felo.ai", "Felo", "Felo"),
+        ("mistral.ai", "Mistral", "Mistral"),
+        ("chatglm.cn", "ChatGLM", "Zhipu"),
+        ("zhipuai.cn", "ChatGLM", "Zhipu"),
+        ("yuanbao.tencent.com", "Hunyuan", "Hunyuan"),
+        ("yiyan.baidu.com", "Wenxin", "Wenxin"),
+        ("deepl.com", "DeepL", "DeepL"),
+    ];
+    for (domain, name, icon) in known {
+        if host_matches(&host, domain) {
+            return ((*name).to_string(), (*icon).to_string());
+        }
+    }
+
+    if host == "localhost" || is_ip_host(&host) {
+        let display = match url.port() {
+            Some(port) => format!("{host}:{port}"),
+            None => host,
+        };
+        return (display, "Globe".to_string());
+    }
+
+    let mut stripped = host.as_str();
+    for prefix in ["www.", "app.", "chat.", "web.", "m."] {
+        if let Some(rest) = stripped.strip_prefix(prefix) {
+            stripped = rest;
+            break;
+        }
+    }
+
+    let parts: Vec<&str> = stripped.split('.').filter(|s| !s.is_empty()).collect();
+    let label = if parts.len() == 2 && parts[1] == "ai" {
+        return (
+            format!("{}.ai", capitalize_word(parts[0])),
+            "Globe".to_string(),
+        );
+    } else if parts.len() >= 3 {
+        let last_two = format!("{}.{}", parts[parts.len() - 2], parts[parts.len() - 1]);
+        if ["com.cn", "net.cn", "org.cn", "gov.cn", "co.uk", "com.hk"].contains(&last_two.as_str())
+        {
+            parts[parts.len() - 3]
+        } else {
+            parts[0]
+        }
+    } else {
+        parts.first().copied().unwrap_or(stripped)
+    };
+
+    let formatted = label
+        .split(['-', '_'])
+        .filter(|part| !part.is_empty())
+        .map(capitalize_word)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let name = if formatted.is_empty() {
+        host
+    } else {
+        formatted
+    };
+    (name, "Globe".to_string())
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddWebActionResult {
+    pub action: ActionConfig,
+    pub created: bool,
+}
+
+fn web_url_compare_key(url: &tauri::Url) -> String {
+    let scheme = url.scheme().to_lowercase();
+    let host = url.host_str().unwrap_or("").to_lowercase();
+    let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
+    let path = if url.path() == "/" { "" } else { url.path() };
+    let query = url.query().map(|q| format!("?{q}")).unwrap_or_default();
+    let fragment = url.fragment().map(|f| format!("#{f}")).unwrap_or_default();
+    format!("{scheme}://{host}{port}{path}{query}{fragment}")
+}
+
+fn make_web_action_slug(host: &str, name: &str) -> String {
+    let source = if !host.is_empty() { host } else { name };
+    let mut slug = String::new();
+    let mut prev_underscore = false;
+    for ch in source.to_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch);
+            prev_underscore = false;
+        } else if !prev_underscore && !slug.is_empty() {
+            slug.push('_');
+            prev_underscore = true;
+        }
+        if slug.len() >= 24 {
+            break;
+        }
+    }
+    let trimmed = slug.trim_matches('_').to_string();
+    if trimmed.is_empty() {
+        "site".to_string()
+    } else {
+        trimmed
+    }
+}
+
+fn restore_url_placeholders(url: &str) -> String {
+    url.replace("%7Btext%7D", "{text}")
+        .replace("%7Bquery%7D", "{query}")
+        .replace("%7Braw_text%7D", "{raw_text}")
+}
+
+/// 在动作列表中幂等添加或复用自定义 Web 动作，返回 `(action, created, config_changed)`
+pub fn upsert_custom_web_action(
+    actions: &mut Vec<ActionConfig>,
+    raw_url: &str,
+    name: Option<&str>,
+    icon: Option<&str>,
+) -> Result<(ActionConfig, bool, bool), String> {
+    let parsed_url = normalize_custom_web_app_url(raw_url)?;
+    let compare_key = web_url_compare_key(&parsed_url);
+
+    if let Some(existing) = actions.iter_mut().find(|action| {
+        if action.action_type != "web" {
+            return false;
+        }
+        let Some(template) = action.url_template.as_deref() else {
+            return false;
+        };
+        normalize_custom_web_app_url(template)
+            .map(|url| web_url_compare_key(&url) == compare_key)
+            .unwrap_or(false)
+    }) {
+        let mut changed = false;
+        if !existing.enabled {
+            existing.enabled = true;
+            changed = true;
+        }
+        return Ok((existing.clone(), false, changed));
+    }
+
+    let (inferred_name, inferred_icon) = infer_web_app_metadata(&parsed_url);
+    let final_name = name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or(inferred_name);
+    let final_icon = icon
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or(inferred_icon);
+
+    let slug = make_web_action_slug(parsed_url.host_str().unwrap_or(""), &final_name);
+    let base_id = format!("act_web_{slug}");
+    let mut final_id = base_id.clone();
+    let mut suffix = 2usize;
+    while actions.iter().any(|action| action.id == final_id) {
+        final_id = format!("{base_id}_{suffix}");
+        suffix += 1;
+    }
+
+    let url_template = restore_url_placeholders(parsed_url.as_str());
+    let has_placeholder = url_template.contains("{text}")
+        || url_template.contains("{query}")
+        || url_template.contains("{raw_text}");
+
+    let new_action = ActionConfig {
+        id: final_id,
+        name: final_name,
+        icon: final_icon,
+        action_type: "web".to_string(),
+        provider_id: None,
+        prompt_template: None,
+        url_template: Some(url_template),
+        copy_to_clipboard: Some(false),
+        input_selector: None,
+        submit_selector: None,
+        auto_submit: Some(true),
+        use_url_template: if has_placeholder { Some(true) } else { None },
+        enabled: true,
+    };
+    actions.push(new_action.clone());
+    Ok((new_action, true, true))
+}
+
 /// Resolve from the actual owning window, even after the global window mode changes.
 fn new_chat_target(
     config: &AppConfig,
@@ -1632,6 +1994,125 @@ mod tests {
         assert!(!is_allowed_internal_navigation(duck_ai, &evil_duck));
         let example: tauri::Url = "https://example.com/".parse().unwrap();
         assert!(!is_allowed_internal_navigation(duck_ai, &example));
+    }
+
+    #[test]
+    fn custom_web_app_url_normalization_and_validation() {
+        assert_eq!(
+            normalize_custom_web_app_url("duck.ai").unwrap().as_str(),
+            "https://duck.ai/"
+        );
+        assert_eq!(
+            normalize_custom_web_app_url("  https://Example.COM/chat  ")
+                .unwrap()
+                .as_str(),
+            "https://example.com/chat"
+        );
+        assert_eq!(
+            normalize_custom_web_app_url("localhost:3000/app")
+                .unwrap()
+                .as_str(),
+            "http://localhost:3000/app"
+        );
+        assert_eq!(
+            normalize_custom_web_app_url("127.0.0.1:8080")
+                .unwrap()
+                .as_str(),
+            "http://127.0.0.1:8080/"
+        );
+        assert_eq!(
+            normalize_custom_web_app_url("tongyi.aliyun.com/qianwen/")
+                .unwrap()
+                .as_str(),
+            "https://www.qianwen.com/"
+        );
+
+        for invalid in [
+            "",
+            "   ",
+            "javascript:alert(1)",
+            "file:///C:/Windows/System32",
+            "data:text/html,hi",
+            "mailto:test@example.com",
+            "ftp://example.com/file",
+            "notadomain",
+        ] {
+            assert!(
+                normalize_custom_web_app_url(invalid).is_err(),
+                "should reject {invalid}"
+            );
+        }
+    }
+
+    #[test]
+    fn custom_web_app_metadata_inference() {
+        let cases = [
+            ("https://duck.ai/", ("Duck.ai", "DuckAI")),
+            ("https://www.duckduckgo.com/aichat", ("Duck.ai", "DuckAI")),
+            ("https://chatgpt.com/", ("ChatGPT", "OpenAI")),
+            ("https://notion.so/", ("Notion", "Globe")),
+            ("https://example.ai/", ("Example.ai", "Globe")),
+            (
+                "https://app.open-webui.example.com/",
+                ("Open Webui", "Globe"),
+            ),
+            ("https://chat.demo.com.cn/", ("Demo", "Globe")),
+            ("http://localhost:3000/", ("localhost:3000", "Globe")),
+        ];
+        for (raw, (expected_name, expected_icon)) in cases {
+            let url: tauri::Url = raw.parse().unwrap();
+            let (name, icon) = infer_web_app_metadata(&url);
+            assert_eq!(name, expected_name, "name mismatch for {raw}");
+            assert_eq!(icon, expected_icon, "icon mismatch for {raw}");
+        }
+    }
+
+    #[test]
+    fn upsert_custom_web_action_deduplicates_reenables_and_preserves_placeholders() {
+        let mut actions = Vec::new();
+        let (first, created, changed) =
+            upsert_custom_web_action(&mut actions, "duck.ai", None, None).unwrap();
+        assert!(created);
+        assert!(changed);
+        assert_eq!(first.id, "act_web_duck_ai");
+        assert_eq!(first.name, "Duck.ai");
+        assert_eq!(first.icon, "DuckAI");
+        assert_eq!(first.url_template.as_deref(), Some("https://duck.ai/"));
+        assert_eq!(first.use_url_template, None);
+        assert!(first.enabled);
+
+        // 重复添加相同网址（带大小写/斜杠差异）不会新建
+        let (dup, created, changed) =
+            upsert_custom_web_action(&mut actions, "https://DUCK.AI", Some("Other"), None).unwrap();
+        assert!(!created);
+        assert!(!changed);
+        assert_eq!(dup.id, first.id);
+        assert_eq!(actions.len(), 1);
+
+        // 若原有动作已禁用，重新添加会自动启用
+        actions[0].enabled = false;
+        let (reenabled, created, changed) =
+            upsert_custom_web_action(&mut actions, "https://duck.ai/", None, None).unwrap();
+        assert!(!created);
+        assert!(changed);
+        assert!(reenabled.enabled);
+
+        // ID 冲突时自动追加序号；含 {text} 占位符保留原文并启用 URL 模式
+        let (search, created, changed) = upsert_custom_web_action(
+            &mut actions,
+            "https://duck.ai/?q={text}",
+            Some("Duck Search"),
+            None,
+        )
+        .unwrap();
+        assert!(created);
+        assert!(changed);
+        assert_eq!(search.id, "act_web_duck_ai_2");
+        assert_eq!(
+            search.url_template.as_deref(),
+            Some("https://duck.ai/?q={text}")
+        );
+        assert_eq!(search.use_url_template, Some(true));
     }
 
     #[test]

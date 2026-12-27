@@ -18,10 +18,13 @@ import {
   PanelRightClose,
   Sparkles,
   Trash2,
+  Globe,
+  Check,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTitleBarDrag } from '@/hooks/useTitleBarDrag';
 import { useTranslation } from '@/hooks/useTranslation';
+import { normalizeCustomWebUrl } from '@/lib/webApp';
 import { WebWindowIcon } from './WebWindowIcon';
 
 export const HubTabBar: React.FC = () => {
@@ -34,7 +37,12 @@ export const HubTabBar: React.FC = () => {
   const [actions, setActions] = useState<ActionConfig[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+  const [isUrlInputOpen, setIsUrlInputOpen] = useState(false);
+  const [customUrl, setCustomUrl] = useState('');
+  const [customUrlError, setCustomUrlError] = useState(false);
+  const [addingUrl, setAddingUrl] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const urlInputRef = useRef<HTMLInputElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
 
   // 标签右键上下文菜单状态
@@ -89,6 +97,8 @@ export const HubTabBar: React.FC = () => {
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setIsPlusMenuOpen(false);
+        setIsUrlInputOpen(false);
+        setCustomUrlError(false);
       }
       if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
         setContextMenu((prev) => ({ ...prev, visible: false }));
@@ -98,6 +108,8 @@ export const HubTabBar: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsPlusMenuOpen(false);
+        setIsUrlInputOpen(false);
+        setCustomUrlError(false);
         setContextMenu((prev) => ({ ...prev, visible: false }));
       }
     };
@@ -228,9 +240,24 @@ export const HubTabBar: React.FC = () => {
     setContextMenu((prev) => ({ ...prev, visible: false }));
   };
 
+  useEffect(() => {
+    if (!isPlusMenuOpen || !isUrlInputOpen) return;
+    const frame = requestAnimationFrame(() => {
+      urlInputRef.current?.focus();
+      urlInputRef.current?.scrollIntoView({ inline: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isPlusMenuOpen, isUrlInputOpen]);
+
+  const closePlusMenu = () => {
+    setIsPlusMenuOpen(false);
+    setIsUrlInputOpen(false);
+    setCustomUrlError(false);
+  };
+
   // 4. 打开新 Tab
   const handleOpenNewTab = async (actionId: string) => {
-    setIsPlusMenuOpen(false);
+    closePlusMenu();
     try {
       await invoke('trigger_web_action', {
         actionId,
@@ -239,6 +266,33 @@ export const HubTabBar: React.FC = () => {
       });
     } catch (err) {
       console.warn('Failed to open new tab:', err);
+    }
+  };
+
+  const handleSubmitCustomUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (addingUrl) return;
+    const normalized = normalizeCustomWebUrl(customUrl);
+    if (!normalized.ok) {
+      setCustomUrlError(true);
+      urlInputRef.current?.focus();
+      return;
+    }
+    setAddingUrl(true);
+    setCustomUrlError(false);
+    try {
+      await invoke('add_custom_web_action', {
+        url: normalized.url,
+        openImmediately: true,
+      });
+      setCustomUrl('');
+      closePlusMenu();
+    } catch (err) {
+      console.warn('Failed to add custom web app:', err);
+      setCustomUrlError(true);
+      urlInputRef.current?.focus();
+    } finally {
+      setAddingUrl(false);
     }
   };
 
@@ -356,56 +410,119 @@ export const HubTabBar: React.FC = () => {
             );
           })}
 
-          {/* 新建/添加 Tab 按钮及横向水平展开选择栏 */}
+          {/* 新建/添加 Tab 按钮及横向水平展开选择栏（严格保持在 38px 标题栏高度内） */}
           <div className="relative shrink-0 flex items-center h-full" ref={menuRef}>
             {isPlusMenuOpen ? (
-              <div className="flex items-center gap-1 bg-black/5 dark:bg-white/10 rounded-lg p-0.5 border border-black/10 dark:border-white/15 animate-in fade-in zoom-in-95 duration-150 shrink-0">
-                <span className="text-[10px] text-muted-foreground px-1.5 font-medium select-none">
-                  {t('settings.web.menu.openLabel')}
-                </span>
-                {availableWebActions.length > 0 ? (
-                  availableWebActions.map((act) => (
+              isUrlInputOpen ? (
+                <form
+                  data-no-drag="true"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onSubmit={handleSubmitCustomUrl}
+                  className="flex items-center gap-1 bg-black/5 dark:bg-white/10 rounded-lg px-1 h-[26px] border border-black/10 dark:border-white/15 animate-in fade-in zoom-in-95 duration-150 shrink-0"
+                >
+                  <Globe size={11} className="text-muted-foreground shrink-0 ml-0.5" />
+                  <input
+                    ref={urlInputRef}
+                    type="text"
+                    value={customUrl}
+                    disabled={addingUrl}
+                    aria-label={t('settings.web.menu.addWebApp')}
+                    aria-invalid={customUrlError || undefined}
+                    placeholder={t('settings.web.menu.addUrlPlaceholder')}
+                    onChange={(e) => {
+                      setCustomUrl(e.target.value);
+                      if (customUrlError) setCustomUrlError(false);
+                    }}
+                    className={cn(
+                      'w-[180px] h-[20px] px-1.5 rounded bg-background/95 text-[11px] text-foreground outline-none border transition-colors select-text',
+                      customUrlError
+                        ? 'border-red-500 ring-1 ring-red-500/40'
+                        : 'border-black/10 dark:border-white/15 focus:border-blue-500/60'
+                    )}
+                  />
+                  <button
+                    type="submit"
+                    disabled={addingUrl || !customUrl.trim()}
+                    aria-label={t('settings.web.menu.addAndOpen')}
+                    title={t('settings.web.menu.addAndOpen')}
+                    className="w-5 h-5 rounded-md inline-flex items-center justify-center text-blue-500 hover:bg-blue-500/15 disabled:opacity-40 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Check size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenSettings}
+                    aria-label={t('settings.web.menu.manageWebActions')}
+                    title={t('settings.web.menu.goActionSettings')}
+                    className="w-5 h-5 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Settings size={10} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closePlusMenu}
+                    aria-label={t('settings.web.menu.collapse')}
+                    title={t('settings.web.menu.collapse')}
+                    className="w-5 h-5 rounded-md text-muted-foreground hover:text-foreground inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  >
+                    <X size={11} />
+                  </button>
+                </form>
+              ) : (
+                <div
+                  data-no-drag="true"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1 bg-black/5 dark:bg-white/10 rounded-lg p-0.5 h-[26px] border border-black/10 dark:border-white/15 animate-in fade-in zoom-in-95 duration-150 shrink-0"
+                >
+                  <span className="text-[10px] text-muted-foreground px-1.5 font-medium select-none">
+                    {t('settings.web.menu.openLabel')}
+                  </span>
+                  {availableWebActions.map((act) => (
                     <button
                       key={act.id}
                       type="button"
                       onClick={() => handleOpenNewTab(act.id)}
-                      className="flex items-center gap-1 px-2 h-[22px] rounded-md text-xs text-foreground bg-background/90 hover:bg-blue-500/15 hover:text-blue-500 border border-black/5 dark:border-white/10 transition-all cursor-pointer shadow-xs"
+                      className="flex items-center gap-1 px-2 h-[20px] rounded-md text-xs text-foreground bg-background/90 hover:bg-blue-500/15 hover:text-blue-500 border border-black/5 dark:border-white/10 transition-all cursor-pointer shadow-xs"
                       title={t('settings.web.menu.openAction', { name: act.name })}
                     >
                       <DynamicIcon name={act.icon} size={11} />
                       <span className="text-[11px] font-medium leading-none">{act.name}</span>
                     </button>
-                  ))
-                ) : (
+                  ))}
                   <button
                     type="button"
-              onClick={handleOpenSettings}
-                    className="flex items-center gap-1 px-2 h-[22px] rounded-md text-[11px] text-blue-500 hover:bg-blue-500/15 transition-all cursor-pointer"
-                    title={t('settings.web.menu.goActionSettings')}
+                    onClick={() => {
+                      setIsUrlInputOpen(true);
+                      setCustomUrlError(false);
+                    }}
+                    className="flex items-center gap-1 px-2 h-[20px] rounded-md text-[11px] font-medium text-blue-500 bg-background/90 hover:bg-blue-500/15 border border-black/5 dark:border-white/10 transition-all cursor-pointer shrink-0"
+                    title={t('settings.web.menu.addWebAppHint')}
                   >
-                    <Settings size={11} />
-                    <span>{t('settings.web.menu.configureMore')}</span>
+                    <Globe size={11} />
+                    <span>{t('settings.web.menu.addWebApp')}</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setIsPlusMenuOpen(false)}
-                  className="w-5 h-5 rounded-md text-muted-foreground hover:text-foreground inline-flex items-center justify-center transition-colors cursor-pointer"
-                  title={t('settings.web.menu.collapse')}
-                >
-                  <X size={11} />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={closePlusMenu}
+                    className="w-5 h-5 rounded-md text-muted-foreground hover:text-foreground inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    title={t('settings.web.menu.collapse')}
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              )
             ) : (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   setIsPlusMenuOpen(true);
+                  setIsUrlInputOpen(availableWebActions.length === 0);
+                  setCustomUrlError(false);
                 }}
                 onMouseDown={(e) => e.stopPropagation()}
                 className="inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                title={availableWebActions.length > 0 ? t('settings.web.menu.openOtherSite') : t('settings.web.menu.manageWebActions')}
+                title={availableWebActions.length > 0 ? t('settings.web.menu.openOtherSite') : t('settings.web.menu.addWebApp')}
               >
                 <Plus size={13} />
               </button>
