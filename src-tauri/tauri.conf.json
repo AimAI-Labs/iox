@@ -30,6 +30,7 @@
       {
         "label": "bubble",
         "title": "IOX Bubble Popup",
+        "focus": false,
         "width": 320,
         "height": 46,
         "minWidth": 160,

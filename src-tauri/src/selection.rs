@@ -650,39 +650,42 @@ fn trigger_selection_detection_async(cursor_pos: (i32, i32), task_seq: u64, is_d
                 }
 
                 if is_text_valid(&text, min_len) {
-                    // 触发全局划词事件
+                    // 选中文本只发给实际承接它的本地窗口。
                     #[derive(serde::Serialize, Clone)]
                     #[serde(rename_all = "camelCase")]
                     struct SelectionPayload {
+                        selection_id: u64,
                         text: String,
                         cursor_x: i32,
                         cursor_y: i32,
                     }
 
                     let payload = SelectionPayload {
-                        text: text.clone(),
+                        selection_id: task_seq,
+                        text,
                         cursor_x: cursor_pos.0,
                         cursor_y: cursor_pos.1,
                     };
 
-                    // 取词期间形态可能变化（例如卡片刚被钉住）：交给协调 module 复核路由。
-                    // 钉住且可见的卡片 → 独立弹泡，卡片零打扰；其余形态 → 气泡接管悬浮窗。
-                    let pinned_card = overlay::pinned_card_visible(&handle);
-                    if !pinned_card && !overlay::can_accept_input(&handle) {
-                        return;
-                    }
-
-                    let _ = handle.emit("selection-triggered", payload);
-
-                    // 动态计算胶囊气泡所需物理宽度
                     let bubble_width =
                         window_manager::calculate_bubble_bar_width(&actions, icon_only);
-                    if pinned_card {
-                        bubble_popup::show(&handle, cursor_pos, (bubble_width, 46));
-                    } else {
-                        // 由协调 module 作废旧关闭并显示
-                        overlay::present_bubble(&handle, cursor_pos, (bubble_width, 46));
-                    }
+                    let app = handle.clone();
+                    let _ = handle.run_on_main_thread(move || {
+                        if SELECTION_SEQ.load(Ordering::SeqCst) != task_seq {
+                            return;
+                        }
+                        let pinned = overlay::pinned_card_visible(&app);
+                        let target = if pinned { "bubble" } else { "overlay" };
+                        if app.emit_to(target, "selection-triggered", payload).is_err() {
+                            return;
+                        }
+                        let size = (bubble_width, 46);
+                        if pinned {
+                            bubble_popup::show(&app, task_seq, cursor_pos, size);
+                        } else {
+                            overlay::present_bubble(&app, cursor_pos, size);
+                        }
+                    });
                 }
             }
         });

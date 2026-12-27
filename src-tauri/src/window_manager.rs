@@ -666,7 +666,18 @@ pub fn fit_overlay_size(app: &AppHandle, x: i32, y: i32, width: f64, height: f64
 
 /// 显示并在指定坐标定位 Overlay 窗口
 pub fn show_overlay_at(app: &AppHandle, cursor_x: i32, cursor_y: i32, width: i32, height: i32) {
-    if let Some(window) = app.get_webview_window("overlay") {
+    show_selection_window(app, "overlay", cursor_x, cursor_y, width, height);
+}
+
+fn show_selection_window(
+    app: &AppHandle,
+    label: &str,
+    cursor_x: i32,
+    cursor_y: i32,
+    width: i32,
+    height: i32,
+) {
+    if let Some(window) = app.get_webview_window(label) {
         let scale_factor = window.scale_factor().unwrap_or(1.0);
         let phys_width = (width as f64 * scale_factor).round() as i32;
         let phys_height = (height as f64 * scale_factor).round() as i32;
@@ -677,6 +688,7 @@ pub fn show_overlay_at(app: &AppHandle, cursor_x: i32, cursor_y: i32, width: i32
             let hwnd_raw = hwnd.0 as HWND;
             apply_no_activate_style(hwnd_raw);
 
+            // SAFETY: The live local window owns this HWND. Coordinates and size are physical pixels.
             unsafe {
                 SetWindowPos(
                     hwnd_raw,
@@ -750,32 +762,7 @@ pub fn show_bubble_popup_at(
     width: i32,
     height: i32,
 ) {
-    if let Some(window) = app.get_webview_window("bubble") {
-        let scale_factor = window.scale_factor().unwrap_or(1.0);
-        let phys_width = (width as f64 * scale_factor).round() as i32;
-        let phys_height = (height as f64 * scale_factor).round() as i32;
-
-        let (x, y) = calculate_overlay_position(cursor_x, cursor_y, phys_width, phys_height);
-
-        if let Ok(hwnd) = window.hwnd() {
-            let hwnd_raw = hwnd.0 as HWND;
-            apply_no_activate_style(hwnd_raw);
-
-            unsafe {
-                SetWindowPos(
-                    hwnd_raw,
-                    HWND_TOPMOST,
-                    x,
-                    y,
-                    phys_width,
-                    phys_height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                );
-                ShowWindow(hwnd_raw, SW_SHOWNOACTIVATE);
-            }
-        }
-        let _ = window.show();
-    }
+    show_selection_window(app, "bubble", cursor_x, cursor_y, width, height);
 }
 
 /// 弹泡窗口当前是否在屏幕上可见

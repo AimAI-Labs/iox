@@ -441,8 +441,8 @@ fn hide_overlay(app: AppHandle) {
 }
 
 #[tauri::command]
-fn hide_bubble_popup(app: AppHandle) {
-    bubble_popup::hide(&app);
+fn hide_bubble_popup(app: AppHandle, webview: tauri::Webview, selection_id: u64) -> bool {
+    webview.label() == "bubble" && bubble_popup::consume(&app, selection_id)
 }
 
 #[tauri::command]
@@ -451,8 +451,11 @@ fn start_bubble_dragging(app: AppHandle) {
 }
 
 #[tauri::command]
-fn set_pin_state(pinned: bool) {
+fn set_pin_state(app: AppHandle, pinned: bool) {
     overlay::set_pinned(pinned);
+    if !pinned {
+        bubble_popup::hide(&app);
+    }
 }
 
 #[tauri::command]

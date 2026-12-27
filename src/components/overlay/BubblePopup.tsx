@@ -5,47 +5,51 @@ import { BubbleBar } from '@/components/overlay/BubbleBar';
 import type { AppConfig } from '@/types/config';
 
 interface SelectionPayload {
+  selectionId: number;
   text: string;
-  cursorX: number;
-  cursorY: number;
 }
 
 /**
  * 独立划词弹泡视图（`bubble` 窗口）：钉住卡片可见时的划词弹泡。
  *
- * 取词事件由原生 selection 钩子广播；本窗口只展示胶囊条并转发动作，
+ * 取词事件由原生 selection 钩子定向发送；本窗口只展示胶囊条并转发动作，
  * 对话状态与流式请求始终归 overlay 窗口的对话工作区所有。
  */
 export function BubblePopup({ config }: { config: AppConfig }) {
-  const [selectedText, setSelectedText] = useState('');
-  const [seq, setSeq] = useState(0);
+  const [selection, setSelection] = useState<SelectionPayload | null>(null);
 
   useEffect(() => {
     const unlisten = listen<SelectionPayload>('selection-triggered', (event) => {
-      setSelectedText(event.payload.text);
-      setSeq((n) => n + 1);
+      setSelection(event.payload);
     });
     return () => { unlisten.then((fn) => fn()); };
   }, []);
 
-  const hide = () => { void invoke('hide_bubble_popup').catch(() => {}); };
+  if (!selection) return null;
+  const { selectionId, text } = selection;
+  const consume = async () => {
+    const accepted = await invoke<boolean>('hide_bubble_popup', { selectionId }).catch(() => false);
+    setSelection(current => current?.selectionId === selectionId ? null : current);
+    return accepted;
+  };
 
-  const dispatch = (actionId: string, mode: 'click' | 'quote' | 'noText') => {
-    void emitTo('overlay', 'bubble-action', { actionId, text: selectedText, mode }).catch(() => {});
-    hide();
+  const dispatch = async (actionId: string, mode: 'click' | 'quote' | 'noText') => {
+    if (await consume()) {
+      await emitTo('overlay', 'bubble-action', { actionId, text, mode });
+    }
   };
 
   return (
     <div className="overlay-root">
       <BubbleBar
-        key={seq}
+        key={selectionId}
         actions={config.actions}
-        selectedText={selectedText}
+        selectedText={text}
         iconOnly={config.general.iconOnlyBubble}
-        onActionClick={(action) => dispatch(action.id, 'click')}
+        onActionClick={(action) => action.actionType === 'copy' ? void consume() : void dispatch(action.id, 'click')}
         onActionDoubleClick={(action) => dispatch(action.id, 'quote')}
         onActionContextMenu={(action) => dispatch(action.id, 'noText')}
-        onOpenSettings={() => { void invoke('show_main_window').catch(() => {}); hide(); }}
+        onOpenSettings={async () => { if (await consume()) await invoke('show_main_window'); }}
       />
     </div>
   );
