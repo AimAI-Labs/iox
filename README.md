@@ -40,7 +40,7 @@
 
 The images below are browser captures of the current UI components with sample data and simulated desktop calls. The website content is illustrative; these previews do not demonstrate native Windows focus, dragging, or live provider responses.
 
-**Action management** — Configure API, website, and copy actions, reorder them, and preview the selection toolbar.
+**Action management** — Configure API, text editing, website, and copy actions, reorder them, and preview the selection toolbar.
 
 ![IOX action settings with a live toolbar preview and action list](assets/readme/settings-en.png)
 
@@ -79,6 +79,14 @@ Provider configuration includes the base URL, API key, model list, and default m
 A `copy` action copies the selected text without sending an AI request.
 
 In **API Card**, configure card size, pinning and input focus on open, reasoning display, font size, code wrapping and line numbers, context turns, and `Enter` or `Ctrl+Enter` to send. Input autofocus is off by default.
+
+### Edit selected text
+
+In **Actions → Add Action**, choose **Proofread**, select a configured provider and save. You can also switch an action to **Text editing** and customize its prompt. Include `{text}` and request only the revised text.
+
+Select text in an editor and click **Proofread** in the selection toolbar. Review the inline additions and deletions, or switch between **Original** and **Revised**. Only **Replace selection** writes to the source. The action sends the selection to the configured API provider and uses the same history settings as API conversations.
+
+Replacement requires the latest live selection in a supported writable control. IOX rechecks it before writing. If the selection changed, expired after ten minutes, or came from history, copy the revision or select the text again. Some controls require a temporary clipboard paste, which can only restore plain text.
 
 ### Website actions and Web Hub
 
